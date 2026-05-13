@@ -1,0 +1,7 @@
+# Temporal dynamic config for local development
+system.forceSearchAttributesCacheRefreshOnRead:
+  - value: true
+limit.maxIDLength:
+  - value: 255
+frontend.keepAliveMaxConnectionAge:
+  - value: 5m

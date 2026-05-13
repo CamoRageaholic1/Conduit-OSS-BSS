@@ -1,0 +1,9 @@
+{
+  "name": "@conduit/web",
+  "version": "0.1.0",
+  "description": "Conduit BSS Admin UI — React (Phase 4)",
+  "private": true,
+  "scripts": {
+    "dev": "echo 'Frontend not yet scaffolded — see Phase 4 in build plan'"
+  }
+}

@@ -1,0 +1,125 @@
+version: "3.8"
+
+# Conduit BSS — Local Development Stack
+# Usage: docker compose up -d
+
+services:
+  # BSS Postgres (business data)
+  conduit-db:
+    image: postgis/postgis:16-3.4
+    container_name: conduit-db
+    environment:
+      POSTGRES_DB: conduit
+      POSTGRES_USER: conduit
+      POSTGRES_PASSWORD: conduit_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - conduit-db-data:/var/lib/postgresql/data
+      - ./db/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U conduit"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Temporal Postgres (workflow engine state)
+  temporal-db:
+    image: postgres:16
+    container_name: temporal-db
+    environment:
+      POSTGRES_DB: temporal
+      POSTGRES_USER: temporal
+      POSTGRES_PASSWORD: temporal_dev
+    ports:
+      - "5433:5432"
+    volumes:
+      - temporal-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U temporal"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Temporal Server
+  temporal:
+    image: temporalio/auto-setup:1.25.2
+    container_name: temporal
+    depends_on:
+      temporal-db:
+        condition: service_healthy
+    environment:
+      - DB=postgres12
+      - DB_PORT=5432
+      - POSTGRES_USER=temporal
+      - POSTGRES_PWD=temporal_dev
+      - POSTGRES_SEEDS=temporal-db
+      - DYNAMIC_CONFIG_FILE_PATH=config/dynamicconfig/development-sql.yaml
+    ports:
+      - "7233:7233"
+    volumes:
+      - ./temporal/dynamicconfig:/etc/temporal/config/dynamicconfig:ro
+    healthcheck:
+      test: ["CMD", "tctl", "--address", "temporal:7233", "cluster", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  # Temporal Web UI
+  temporal-ui:
+    image: temporalio/ui:2.31.2
+    container_name: temporal-ui
+    depends_on:
+      temporal:
+        condition: service_healthy
+    environment:
+      - TEMPORAL_ADDRESS=temporal:7233
+      - TEMPORAL_CORS_ORIGINS=http://localhost:3000
+    ports:
+      - "8080:8080"
+
+  # Conduit BSS API (TypeScript / Fastify)
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: conduit-api
+    depends_on:
+      conduit-db:
+        condition: service_healthy
+      temporal:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      PORT: "3000"
+      DATABASE_URL: postgres://conduit:conduit_dev@conduit-db:5432/conduit
+      TEMPORAL_ADDRESS: temporal:7233
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./api/src:/app/src:ro
+    command: npm run dev
+
+  # Conduit Temporal Workers (Python)
+  worker:
+    build:
+      context: ./workers
+      dockerfile: Dockerfile
+    container_name: conduit-worker
+    depends_on:
+      conduit-db:
+        condition: service_healthy
+      temporal:
+        condition: service_healthy
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      DATABASE_URL: postgres://conduit:conduit_dev@conduit-db:5432/conduit
+      TASK_QUEUE: conduit-main
+    volumes:
+      - ./workers/src:/app/src:ro
+    command: python -m src.worker
+
+volumes:
+  conduit-db-data:
+  temporal-db-data:
