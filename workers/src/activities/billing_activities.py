@@ -18,7 +18,7 @@ Design principles:
 
 import os
 import logging
-from datetime import date, datetime
+from datetime import date
 from dataclasses import dataclass
 
 import httpx
@@ -139,7 +139,7 @@ async def find_billable_accounts(billing_day: int) -> list[dict]:
 
 
 @activity.defn
-async def generate_invoice(params: dict) -> dict:
+async def generate_invoice(params: dict) -> dict | None:
     """
     Generate an invoice for a single account.
 

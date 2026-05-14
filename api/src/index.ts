@@ -36,7 +36,7 @@ async function main() {
     app.log.info(`Database connected: ${result.rows[0].now}`);
     client.release();
   } catch (err) {
-    app.log.error("Failed to connect to database", err);
+    app.log.error({ err }, "Failed to connect to database");
     process.exit(1);
   }
 
@@ -49,7 +49,7 @@ async function main() {
     temporalClient = new Client({ connection });
     app.log.info(`Temporal connected: ${TEMPORAL_ADDRESS}`);
   } catch (err) {
-    app.log.error("Failed to connect to Temporal", err);
+    app.log.error({ err }, "Failed to connect to Temporal");
     process.exit(1);
   }
 
