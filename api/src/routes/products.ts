@@ -1,9 +1,12 @@
 import { FastifyInstance } from "fastify";
 
+import { requireOperator } from "../auth-guards.js";
+
 export async function productRoutes(app: FastifyInstance) {
   const db = (app as any).db;
+  const authenticate = (app as any).authenticate;
 
-  app.get("/products", async (request) => {
+  app.get("/products", { onRequest: [authenticate] }, async (request) => {
     const { category_id, active, limit = 50, offset = 0 } = request.query as any;
 
     let query = "SELECT p.*, pc.name as category_name FROM product p LEFT JOIN product_category pc ON p.category_id = pc.id WHERE 1=1";
@@ -26,7 +29,7 @@ export async function productRoutes(app: FastifyInstance) {
     return { data: result.rows, count: result.rowCount };
   });
 
-  app.get("/products/:id", async (request, reply) => {
+  app.get("/products/:id", { onRequest: [authenticate] }, async (request, reply) => {
     const { id } = request.params as any;
 
     const result = await db.query(
@@ -53,7 +56,7 @@ export async function productRoutes(app: FastifyInstance) {
     return { data: result.rows[0] };
   });
 
-  app.post("/products", async (request, reply) => {
+  app.post("/products", { onRequest: [authenticate, requireOperator] }, async (request, reply) => {
     const { name, description, category_id, price_cents, billing_period } =
       request.body as any;
 
@@ -67,7 +70,7 @@ export async function productRoutes(app: FastifyInstance) {
     return reply.status(201).send({ data: result.rows[0] });
   });
 
-  app.patch("/products/:id", async (request, reply) => {
+  app.patch("/products/:id", { onRequest: [authenticate, requireOperator] }, async (request, reply) => {
     const { id } = request.params as any;
     const { name, description, price_cents, is_active } = request.body as any;
 
@@ -94,14 +97,14 @@ export async function productRoutes(app: FastifyInstance) {
     return { data: result.rows[0] };
   });
 
-  app.get("/product-categories", async () => {
+  app.get("/product-categories", { onRequest: [authenticate] }, async () => {
     const result = await db.query(
       "SELECT * FROM product_category ORDER BY name ASC"
     );
     return { data: result.rows };
   });
 
-  app.post("/product-categories", async (request, reply) => {
+  app.post("/product-categories", { onRequest: [authenticate, requireOperator] }, async (request, reply) => {
     const { name, description, parent_id } = request.body as any;
     const result = await db.query(
       `INSERT INTO product_category (name, description, parent_id)

@@ -20,6 +20,7 @@ import { FastifyInstance } from "fastify";
 import { Client, WorkflowNotFoundError } from "@temporalio/client";
 
 import { cancelWorkflowSchema, createOrderSchema } from "../schemas.js";
+import { actorFromRequest, requireOperator } from "../auth-guards.js";
 
 const TASK_QUEUE = "conduit-main";
 
@@ -47,8 +48,9 @@ interface OrderBody {
 
 export async function orderRoutes(app: FastifyInstance) {
   const temporal: Client = (app as any).temporal;
+  const authenticate = (app as any).authenticate;
 
-  app.post("/accounts/order", { schema: createOrderSchema }, async (request, reply) => {
+  app.post("/accounts/order", { schema: createOrderSchema, onRequest: [authenticate, requireOperator] }, async (request, reply) => {
     const body = request.body as OrderBody;
 
     // Minimal validation -- fastify schema validation can come later.
@@ -122,7 +124,7 @@ export async function orderRoutes(app: FastifyInstance) {
 
   // Read endpoint for the admin UI to inspect provisioning_run rows.
   // Same shape as /dunning/runs and /billing/runs.
-  app.get("/provisioning/runs", async (request) => {
+  app.get("/provisioning/runs", { onRequest: [authenticate] }, async (request) => {
     const db = (app as any).db;
     const { limit = 50, offset = 0, status, stage } = request.query as any;
 
@@ -144,7 +146,7 @@ export async function orderRoutes(app: FastifyInstance) {
     return { data: result.rows, count: result.rowCount };
   });
 
-  app.get("/provisioning/accounts/:id/runs", async (request) => {
+  app.get("/provisioning/accounts/:id/runs", { onRequest: [authenticate] }, async (request) => {
     const db = (app as any).db;
     const { id } = request.params as any;
     const result = await db.query(
@@ -159,7 +161,7 @@ export async function orderRoutes(app: FastifyInstance) {
   // Cancel a running provisioning workflow via its cancel_provisioning
   // signal (so the workflow exits cleanly and writes resolution='cancelled'
   // to dunning_run itself, instead of hard-terminating).
-  app.post("/provisioning/runs/:id/cancel", { schema: cancelWorkflowSchema }, async (request, reply) => {
+  app.post("/provisioning/runs/:id/cancel", { schema: cancelWorkflowSchema, onRequest: [authenticate, requireOperator] }, async (request, reply) => {
     const db = (app as any).db;
     const { id } = request.params as any;
     const { reason } = (request.body ?? {}) as { reason?: string };
@@ -192,13 +194,13 @@ export async function orderRoutes(app: FastifyInstance) {
     await db.query(
       `INSERT INTO activity
            (account_id, actor, action, entity_type, entity_id, details)
-       VALUES ($1, 'operator', 'cancel_workflow', 'provisioning_run', $2, $3)`,
-      [r.account_id, id, JSON.stringify({ reason: reason ?? null })],
+       VALUES ($1, $4, 'cancel_workflow', 'provisioning_run', $2, $3)`,
+      [r.account_id, id, JSON.stringify({ reason: reason ?? null }), actorFromRequest(request)],
     );
     return { data: { id, status: "cancelling" } };
   });
 
-  app.get("/provisioning/runs/:id", async (request, reply) => {
+  app.get("/provisioning/runs/:id", { onRequest: [authenticate] }, async (request, reply) => {
     const db = (app as any).db;
     const { id } = request.params as any;
     const result = await db.query(

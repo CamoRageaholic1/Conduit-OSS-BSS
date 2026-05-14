@@ -4,12 +4,14 @@ import {
   markInvoicePaidSchema,
   refundInvoiceSchema,
 } from "../schemas.js";
+import { actorFromRequest, requireOperator } from "../auth-guards.js";
 
 export async function invoiceRoutes(app: FastifyInstance) {
   const db = (app as any).db;
+  const authenticate = (app as any).authenticate;
 
   // ── List invoices (optionally by account) ───
-  app.get("/invoices", async (request) => {
+  app.get("/invoices", { onRequest: [authenticate] }, async (request) => {
     const { account_id, status, limit = 50, offset = 0 } = request.query as any;
 
     let query = `
@@ -37,7 +39,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
   });
 
   // ── Get single invoice with line items ──────
-  app.get("/invoices/:id", async (request, reply) => {
+  app.get("/invoices/:id", { onRequest: [authenticate] }, async (request, reply) => {
     const { id } = request.params as any;
 
     const result = await db.query(
@@ -61,7 +63,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
 
   // ── Generate invoice for an account ─────────
   // Pulls all active subscriptions, creates line items, calculates totals.
-  app.post("/invoices/generate", async (request, reply) => {
+  app.post("/invoices/generate", { onRequest: [authenticate, requireOperator] }, async (request, reply) => {
     const { account_id, period_start, period_end } = request.body as any;
 
     if (!account_id || !period_start || !period_end) {
@@ -155,7 +157,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
   });
 
   // ── Finalize invoice (draft → sent) ─────────
-  app.post("/invoices/:id/finalize", async (request, reply) => {
+  app.post("/invoices/:id/finalize", { onRequest: [authenticate, requireOperator] }, async (request, reply) => {
     const { id } = request.params as any;
 
     const result = await db.query(
@@ -173,7 +175,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
   });
 
   // ── Charge invoice via Stripe ───────────────
-  app.post("/invoices/:id/charge", async (request, reply) => {
+  app.post("/invoices/:id/charge", { onRequest: [authenticate, requireOperator] }, async (request, reply) => {
     const { id } = request.params as any;
 
     // Get invoice + account's Stripe customer ID
@@ -249,7 +251,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
   // Also signals any running dunning workflow for this invoice so the
   // payment_received signal short-circuits the chain -- same UX as a
   // Stripe payment landing.
-  app.post("/invoices/:id/mark-paid", { schema: markInvoicePaidSchema }, async (request, reply) => {
+  app.post("/invoices/:id/mark-paid", { schema: markInvoicePaidSchema, onRequest: [authenticate, requireOperator] }, async (request, reply) => {
     const { id } = request.params as any;
     const { method = "manual", reference } = (request.body ?? {}) as {
       method?: "check" | "cash" | "ach" | "wire" | "manual";
@@ -330,7 +332,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
   // so we use an explicit idempotency key derived from a server-issued
   // refund id to avoid double-recording. ON CONFLICT DO NOTHING on the
   // shared `idempotency_key` column handles it either way.
-  app.post("/invoices/:id/refund", { schema: refundInvoiceSchema }, async (request, reply) => {
+  app.post("/invoices/:id/refund", { schema: refundInvoiceSchema, onRequest: [authenticate, requireOperator] }, async (request, reply) => {
     const { id } = request.params as any;
     const { amount_cents, reason } = (request.body ?? {}) as {
       amount_cents?: number;
@@ -416,11 +418,12 @@ export async function invoiceRoutes(app: FastifyInstance) {
       await db.query(
         `INSERT INTO activity
              (account_id, actor, action, entity_type, entity_id, details)
-         VALUES ($1, 'operator', 'refund', 'invoice', $2, $3)`,
+         VALUES ($1, $4, 'refund', 'invoice', $2, $3)`,
         [
           invoice.account_id,
           id,
           JSON.stringify({ amount_cents: requested, reason, stripe_refund_id: refund.id }),
+          actorFromRequest(request),
         ],
       );
       return {

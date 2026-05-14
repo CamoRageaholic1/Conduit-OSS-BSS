@@ -15,13 +15,15 @@ import { FastifyInstance } from "fastify";
 import { Client, WorkflowNotFoundError } from "@temporalio/client";
 
 import { cancelWorkflowSchema } from "../schemas.js";
+import { actorFromRequest, requireOperator } from "../auth-guards.js";
 
 export async function dunningRoutes(app: FastifyInstance) {
   const db = (app as any).db;
   const temporal: Client = (app as any).temporal;
+  const authenticate = (app as any).authenticate;
 
   // ── List dunning runs ───────────────────────
-  app.get("/dunning/runs", async (request) => {
+  app.get("/dunning/runs", { onRequest: [authenticate] }, async (request) => {
     const {
       limit = 50,
       offset = 0,
@@ -55,7 +57,7 @@ export async function dunningRoutes(app: FastifyInstance) {
   });
 
   // ── Get single dunning run with linked entities ──
-  app.get("/dunning/runs/:id", async (request, reply) => {
+  app.get("/dunning/runs/:id", { onRequest: [authenticate] }, async (request, reply) => {
     const { id } = request.params as any;
 
     const result = await db.query(
@@ -75,7 +77,7 @@ export async function dunningRoutes(app: FastifyInstance) {
   });
 
   // ── All dunning history for one account ─────
-  app.get("/dunning/accounts/:id/runs", async (request) => {
+  app.get("/dunning/accounts/:id/runs", { onRequest: [authenticate] }, async (request) => {
     const { id } = request.params as any;
 
     const result = await db.query(
@@ -95,7 +97,7 @@ export async function dunningRoutes(app: FastifyInstance) {
   // use Temporal's native terminate(). The dunning_run row stays in
   // 'running' status until a follow-up activity flips it; we
   // optimistically update here so the UI reflects the change immediately.
-  app.post("/dunning/runs/:id/cancel", { schema: cancelWorkflowSchema }, async (request, reply) => {
+  app.post("/dunning/runs/:id/cancel", { schema: cancelWorkflowSchema, onRequest: [authenticate, requireOperator] }, async (request, reply) => {
     const { id } = request.params as any;
     const { reason } = (request.body ?? {}) as { reason?: string };
 
@@ -130,8 +132,8 @@ export async function dunningRoutes(app: FastifyInstance) {
     await db.query(
       `INSERT INTO activity
            (account_id, actor, action, entity_type, entity_id, details)
-       VALUES ($1, 'operator', 'cancel_workflow', 'dunning_run', $2, $3)`,
-      [r.account_id, id, JSON.stringify({ reason: reason ?? null })],
+       VALUES ($1, $4, 'cancel_workflow', 'dunning_run', $2, $3)`,
+      [r.account_id, id, JSON.stringify({ reason: reason ?? null }), actorFromRequest(request)],
     );
     return { data: { id, status: "completed", resolution: "cancelled" } };
   });

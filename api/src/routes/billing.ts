@@ -10,12 +10,15 @@
 import { FastifyInstance } from "fastify";
 import { Client } from "@temporalio/client";
 
+import { requireOperator } from "../auth-guards.js";
+
 export async function billingRoutes(app: FastifyInstance) {
   const db = (app as any).db;
   const temporal: Client = (app as any).temporal;
+  const authenticate = (app as any).authenticate;
 
   // ── Trigger billing cycle manually ──────────
-  app.post("/billing/run", async (request, reply) => {
+  app.post("/billing/run", { onRequest: [authenticate, requireOperator] }, async (request, reply) => {
     const {
       billing_day,
       period_start,
@@ -67,7 +70,7 @@ export async function billingRoutes(app: FastifyInstance) {
   });
 
   // ── Create/update daily billing schedule ────
-  app.post("/billing/schedule", async (request, reply) => {
+  app.post("/billing/schedule", { onRequest: [authenticate, requireOperator] }, async (request, reply) => {
     const { cron = "0 6 * * *" } = request.body as any;
 
     // Temporal schedules fire with the billing_day = today's day of month.
@@ -129,7 +132,7 @@ export async function billingRoutes(app: FastifyInstance) {
   });
 
   // ── List billing runs ───────────────────────
-  app.get("/billing/runs", async (request) => {
+  app.get("/billing/runs", { onRequest: [authenticate] }, async (request) => {
     const { limit = 20, offset = 0, status } = request.query as any;
 
     let query = "SELECT * FROM billing_run WHERE 1=1";
@@ -149,7 +152,7 @@ export async function billingRoutes(app: FastifyInstance) {
   });
 
   // ── Get single billing run ──────────────────
-  app.get("/billing/runs/:id", async (request, reply) => {
+  app.get("/billing/runs/:id", { onRequest: [authenticate] }, async (request, reply) => {
     const { id } = request.params as any;
 
     const result = await db.query(
