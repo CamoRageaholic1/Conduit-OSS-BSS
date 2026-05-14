@@ -1,0 +1,22 @@
+import { Routes, Route, Navigate } from "react-router-dom";
+
+import { Layout } from "./components/Layout";
+import { Dashboard } from "./routes/Dashboard";
+import { AccountsList } from "./routes/AccountsList";
+import { NewOrder } from "./routes/NewOrder";
+import { WorkflowRuns } from "./routes/WorkflowRuns";
+
+export function App() {
+  return (
+    <Routes>
+      <Route element={<Layout />}>
+        <Route index element={<Dashboard />} />
+        <Route path="accounts" element={<AccountsList />} />
+        <Route path="orders/new" element={<NewOrder />} />
+        <Route path="workflows" element={<Navigate to="/workflows/provisioning" replace />} />
+        <Route path="workflows/:kind" element={<WorkflowRuns />} />
+        <Route path="*" element={<div style={{ padding: "2rem" }}>Not found</div>} />
+      </Route>
+    </Routes>
+  );
+}
