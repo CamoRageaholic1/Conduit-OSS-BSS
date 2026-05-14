@@ -52,10 +52,10 @@ with workflow.unsafe.imports_passed_through():
 
 
 # Default stage offsets in days. Override via DunningInput for testing.
-DEFAULT_REMINDER_DAYS = 5
-DEFAULT_NOTICE_DAYS = 15
-DEFAULT_SUSPEND_DAYS = 30
-DEFAULT_CANCEL_DAYS = 60
+DEFAULT_REMINDER_DAYS = 5.0
+DEFAULT_NOTICE_DAYS = 15.0
+DEFAULT_SUSPEND_DAYS = 30.0
+DEFAULT_CANCEL_DAYS = 60.0
 
 
 @dataclass
@@ -63,11 +63,19 @@ class DunningInput:
     invoice_id: str
     account_id: str
     # Day offsets from workflow start; defaults match the production schedule.
-    # Override (e.g. seconds-not-days via fractional values) for integration tests.
-    reminder_days: int = DEFAULT_REMINDER_DAYS
-    notice_days: int = DEFAULT_NOTICE_DAYS
-    suspend_days: int = DEFAULT_SUSPEND_DAYS
-    cancel_days: int = DEFAULT_CANCEL_DAYS
+    # Floats so integration tests can pass fractional days to compress the
+    # 60-day cycle into seconds. Example for a 10-second end-to-end run:
+    #   reminder_days=0.0001  # ~8.6 seconds
+    #   notice_days=0.0002    # ~17 seconds
+    #   suspend_days=0.0003   # ~26 seconds
+    #   cancel_days=0.0004    # ~35 seconds
+    # Or pass 0 for "fire immediately" -- the wait_condition timeout still
+    # honours the payment_received signal, so a zero offset doesn't bypass
+    # the short-circuit check.
+    reminder_days: float = DEFAULT_REMINDER_DAYS
+    notice_days: float = DEFAULT_NOTICE_DAYS
+    suspend_days: float = DEFAULT_SUSPEND_DAYS
+    cancel_days: float = DEFAULT_CANCEL_DAYS
 
 
 # Stage names match the dunning_run.current_stage values in migration 005.
@@ -168,7 +176,7 @@ class DunningWorkflow:
 
     # ── helpers ──────────────────────────────────────
 
-    async def _sleep_or_paid(self, invoice_id: str, days: int) -> bool:
+    async def _sleep_or_paid(self, invoice_id: str, days: float) -> bool:
         """
         Sleep up to `days` days, returning early if the payment_received
         signal fires. After waking (timer expired OR signal fired), do a
