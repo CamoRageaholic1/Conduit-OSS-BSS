@@ -237,6 +237,38 @@ async def generate_invoice(params: dict) -> dict | None:
                 })
                 subtotal_cents += line_total
 
+            # Apply pending account credits (downgrade prorations, goodwill, etc).
+            # FIFO order, no partial application: a credit either fully fits in the
+            # remaining subtotal or stays pending for next month. Keeps the math
+            # simple and the customer's credit value intact.
+            await cur.execute(
+                """SELECT id, amount_cents, description
+                     FROM account_credit
+                    WHERE account_id = %s AND status = 'pending'
+                    ORDER BY created_at""",
+                (account_id,),
+            )
+            pending_credits = await cur.fetchall()
+
+            credits_applied: list[tuple] = []
+            remaining = subtotal_cents
+            for credit_id, credit_amount, credit_desc in pending_credits:
+                if credit_amount > remaining:
+                    # Doesn't fit fully -- defer to next month rather than split.
+                    continue
+                credits_applied.append((credit_id, credit_amount, credit_desc))
+                remaining -= credit_amount
+
+            for _credit_id, credit_amount, credit_desc in credits_applied:
+                line_items.append({
+                    "subscription_id": None,
+                    "description": credit_desc or "Account credit",
+                    "quantity": 1,
+                    "unit_price_cents": -credit_amount,
+                    "total_cents": -credit_amount,
+                })
+                subtotal_cents -= credit_amount
+
             # TODO: tax calculation hook (Phase 3)
             tax_cents = 0
             total_cents = subtotal_cents + tax_cents
@@ -264,6 +296,20 @@ async def generate_invoice(params: dict) -> dict | None:
                        VALUES (%s, %s, %s, %s, %s, %s, %s)""",
                     (invoice_id, item["subscription_id"], item["description"],
                      item["quantity"], item["unit_price_cents"], item["total_cents"], idx),
+                )
+
+            # Mark applied credits with this invoice's ID so the audit trail
+            # links the consumed credit to the invoice that absorbed it.
+            if credits_applied:
+                credit_ids = [c[0] for c in credits_applied]
+                await cur.execute(
+                    """UPDATE account_credit
+                          SET status = 'applied',
+                              applied_to_invoice_id = %s,
+                              applied_at = now(),
+                              updated_at = now()
+                        WHERE id = ANY(%s)""",
+                    (invoice_id, credit_ids),
                 )
 
             await conn.commit()
