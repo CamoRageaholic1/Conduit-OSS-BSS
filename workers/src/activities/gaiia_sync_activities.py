@@ -9,7 +9,6 @@ TODO: Replace placeholder Gaiia API client with real implementation
 """
 
 import os
-from datetime import datetime, timezone
 from typing import Any
 
 import psycopg
