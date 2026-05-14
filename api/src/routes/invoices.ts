@@ -1,5 +1,10 @@
 import { FastifyInstance } from "fastify";
 
+import {
+  markInvoicePaidSchema,
+  refundInvoiceSchema,
+} from "../schemas.js";
+
 export async function invoiceRoutes(app: FastifyInstance) {
   const db = (app as any).db;
 
@@ -244,7 +249,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
   // Also signals any running dunning workflow for this invoice so the
   // payment_received signal short-circuits the chain -- same UX as a
   // Stripe payment landing.
-  app.post("/invoices/:id/mark-paid", async (request, reply) => {
+  app.post("/invoices/:id/mark-paid", { schema: markInvoicePaidSchema }, async (request, reply) => {
     const { id } = request.params as any;
     const { method = "manual", reference } = (request.body ?? {}) as {
       method?: "check" | "cash" | "ach" | "wire" | "manual";
@@ -325,7 +330,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
   // so we use an explicit idempotency key derived from a server-issued
   // refund id to avoid double-recording. ON CONFLICT DO NOTHING on the
   // shared `idempotency_key` column handles it either way.
-  app.post("/invoices/:id/refund", async (request, reply) => {
+  app.post("/invoices/:id/refund", { schema: refundInvoiceSchema }, async (request, reply) => {
     const { id } = request.params as any;
     const { amount_cents, reason } = (request.body ?? {}) as {
       amount_cents?: number;
@@ -368,7 +373,16 @@ export async function invoiceRoutes(app: FastifyInstance) {
 
     const { refundCharge } = await import("../services/stripe.js");
     try {
-      const refund = await refundCharge(piId, amount_cents);
+      // Deterministic idempotency key so a double-submit short-circuits
+      // server-side at Stripe (it returns the original refund). The key
+      // is invoice-scoped + amount-scoped, so a partial refund of $10
+      // and a separate partial refund of $25 against the same invoice
+      // are distinct.
+      const refund = await refundCharge(
+        piId,
+        amount_cents,
+        `conduit-refund-${id}-${requested}`,
+      );
       // Mark invoice if full refund; partial leaves status='paid' but
       // bumps balance. Operator can adjust further if needed.
       if (requested === invoice.total_cents) {

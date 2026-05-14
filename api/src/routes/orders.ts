@@ -19,6 +19,8 @@
 import { FastifyInstance } from "fastify";
 import { Client, WorkflowNotFoundError } from "@temporalio/client";
 
+import { cancelWorkflowSchema, createOrderSchema } from "../schemas.js";
+
 const TASK_QUEUE = "conduit-main";
 
 interface OrderBody {
@@ -46,7 +48,7 @@ interface OrderBody {
 export async function orderRoutes(app: FastifyInstance) {
   const temporal: Client = (app as any).temporal;
 
-  app.post("/accounts/order", async (request, reply) => {
+  app.post("/accounts/order", { schema: createOrderSchema }, async (request, reply) => {
     const body = request.body as OrderBody;
 
     // Minimal validation -- fastify schema validation can come later.
@@ -157,7 +159,7 @@ export async function orderRoutes(app: FastifyInstance) {
   // Cancel a running provisioning workflow via its cancel_provisioning
   // signal (so the workflow exits cleanly and writes resolution='cancelled'
   // to dunning_run itself, instead of hard-terminating).
-  app.post("/provisioning/runs/:id/cancel", async (request, reply) => {
+  app.post("/provisioning/runs/:id/cancel", { schema: cancelWorkflowSchema }, async (request, reply) => {
     const db = (app as any).db;
     const { id } = request.params as any;
     const { reason } = (request.body ?? {}) as { reason?: string };
