@@ -72,11 +72,15 @@ async def create_dunning_run(
     """
     async with await psycopg.AsyncConnection.connect(DATABASE_URL) as conn:
         async with conn.cursor() as cur:
-            # Try to claim a fresh run row for this invoice
+            # Try to claim a fresh run row for this invoice.
+            # The uniqueness guard is a PARTIAL unique index (only enforced
+            # WHERE status='running'), not a named constraint, so we infer
+            # the index by repeating its predicate -- ON CONFLICT ON CONSTRAINT
+            # doesn't work for partial indexes.
             await cur.execute(
                 """INSERT INTO dunning_run (invoice_id, account_id, workflow_id)
                    VALUES (%s, %s, %s)
-                   ON CONFLICT ON CONSTRAINT uq_dunning_active_invoice DO NOTHING
+                   ON CONFLICT (invoice_id) WHERE status = 'running' DO NOTHING
                    RETURNING id""",
                 (invoice_id, account_id, workflow_id),
             )
