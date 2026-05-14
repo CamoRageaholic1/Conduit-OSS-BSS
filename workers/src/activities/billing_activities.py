@@ -25,6 +25,8 @@ import httpx
 import psycopg
 from temporalio import activity
 
+from src.services.tax import TaxInput, calculate_tax
+
 # ── Config ─────────────────────────────────────────
 DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://conduit:conduit@db:5432/conduit")
 STRIPE_SECRET_KEY = os.environ.get("STRIPE_SECRET_KEY", "")
@@ -269,9 +271,44 @@ async def generate_invoice(params: dict) -> dict | None:
                 })
                 subtotal_cents -= credit_amount
 
-            # TODO: tax calculation hook (Phase 3)
-            tax_cents = 0
+            # Tax calculation via pluggable provider (see services/tax.py).
+            # Stub returns $0.00 but the full provider input is built here so
+            # the real provider integration is a one-file change.
+            await cur.execute(
+                """SELECT a.tax_exempt, a.tax_exempt_id,
+                          sl.state, sl.city, sl.county, sl.zip
+                     FROM account a
+                     LEFT JOIN service_location sl ON sl.id = a.service_location_id
+                    WHERE a.id = %s""",
+                (account_id,),
+            )
+            tax_ctx = await cur.fetchone()
+            tax_input = TaxInput(
+                account_id=account_id,
+                subtotal_cents=subtotal_cents,
+                service_state=tax_ctx[2] if tax_ctx else None,
+                service_city=tax_ctx[3] if tax_ctx else None,
+                service_county=tax_ctx[4] if tax_ctx else None,
+                service_zip=tax_ctx[5] if tax_ctx else None,
+                tax_exempt=bool(tax_ctx[0]) if tax_ctx else False,
+                tax_exempt_id=tax_ctx[1] if tax_ctx else None,
+                line_items=line_items,
+            )
+            tax_result = await calculate_tax(tax_input)
+            tax_cents = tax_result.total_tax_cents
             total_cents = subtotal_cents + tax_cents
+
+            # Append tax breakdown as line items so the invoice shows what
+            # was taxed and at what rate. Each TaxLineItem becomes one
+            # invoice_line row with subscription_id NULL.
+            for tax_line in tax_result.breakdown:
+                line_items.append({
+                    "subscription_id": None,
+                    "description": tax_line.name,
+                    "quantity": 1,
+                    "unit_price_cents": tax_line.amount_cents,
+                    "total_cents": tax_line.amount_cents,
+                })
 
             # Insert invoice
             await cur.execute(
