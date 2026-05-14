@@ -17,6 +17,7 @@ from temporalio.worker import Worker
 
 from src.workflows.hello import HelloConduitWorkflow
 from src.workflows.gaiia_sync import GaiiaSyncWorkflow
+from src.workflows.billing_cycle import BillingCycleWorkflow
 from src.activities.greet import say_hello, check_database
 from src.activities.gaiia_sync_activities import (
     fetch_gaiia_accounts,
@@ -27,6 +28,14 @@ from src.activities.gaiia_sync_activities import (
     diff_and_upsert_subscriptions,
     record_sync_checkpoint,
     get_last_sync_checkpoint,
+)
+from src.activities.billing_activities import (
+    create_billing_run,
+    find_billable_accounts,
+    generate_invoice,
+    charge_invoice,
+    record_payment_result,
+    complete_billing_run,
 )
 
 # ── Config ──────────────────────────────────────
@@ -52,6 +61,7 @@ async def main():
         workflows=[
             HelloConduitWorkflow,
             GaiiaSyncWorkflow,
+            BillingCycleWorkflow,
         ],
         activities=[
             # Hello world
@@ -66,6 +76,13 @@ async def main():
             diff_and_upsert_subscriptions,
             record_sync_checkpoint,
             get_last_sync_checkpoint,
+            # Billing cycle
+            create_billing_run,
+            find_billable_accounts,
+            generate_invoice,
+            charge_invoice,
+            record_payment_result,
+            complete_billing_run,
         ],
     )
 

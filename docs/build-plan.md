@@ -43,15 +43,21 @@ Custom BSS for ISP operations. Coexists with Gaiia during transition, goal is ac
 
 ### Billing spine
 
-- Products catalog API: CRUD for products, categories (bundles, discounts, fees are Phase 3 polish)
-- Subscription management: create, modify, cancel at service locations
-- Invoice generation workflow: per-subscription line items, DB transaction for atomicity
-- Stripe integration:
+- Products catalog API: CRUD for products, categories (bundles, discounts, fees are Phase 3 polish) ✓
+- Subscription management: create, modify, cancel at service locations ✓
+- Invoice generation workflow: per-subscription line items, DB transaction for atomicity ✓
+- Stripe integration: ✓
   - Customer management linked to Conduit accounts via `stripe_customer_id`
   - Payment method collection via Stripe.js frontend → attach to customer
   - Charge invoices with idempotency keys (`conduit-invoice-{id}`)
   - Webhook handler: `payment_intent.succeeded/failed`, `charge.refunded`
-- Payment method management (tokenized via Stripe, no raw card storage)
+- Payment method management (tokenized via Stripe, no raw card storage) ✓
+- **Billing cycle Temporal workflow** ✓ (2026-05-13)
+  - `BillingCycleWorkflow`: scheduled daily, processes billing_day cohorts
+  - 6 activities: create_billing_run, find_billable_accounts, generate_invoice, charge_invoice, record_payment_result, complete_billing_run
+  - Idempotent end-to-end, failure-isolated per account, audited via billing_run table
+  - API routes: trigger manually, create schedule, list/get runs
+  - Migration 004: subscription.quantity, invoice.paid_at, invoice_number_seq, billing_run table
 
 **Exit criteria:** Accounts, products, and subscriptions syncing on a schedule. Can generate an invoice, charge via Stripe, and record the result. Webhook-driven status updates working.
 
