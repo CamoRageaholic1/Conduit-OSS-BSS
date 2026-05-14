@@ -19,6 +19,7 @@ import {
   prorateDowngrade,
   todayIso,
 } from "../services/proration.js";
+import { requireOperator } from "../auth-guards.js";
 
 interface AccountForProration {
   account_id: string;
@@ -28,6 +29,7 @@ interface AccountForProration {
 
 export async function subscriptionRoutes(app: FastifyInstance) {
   const db = (app as any).db;
+  const authenticate = (app as any).authenticate;
 
   // Helpers shared across endpoints
 
@@ -208,7 +210,7 @@ export async function subscriptionRoutes(app: FastifyInstance) {
   // Endpoints
 
   // ── List subscriptions (optionally by account) ──
-  app.get("/subscriptions", async (request) => {
+  app.get("/subscriptions", { onRequest: [authenticate] }, async (request) => {
     const { account_id, status, limit = 50, offset = 0 } = request.query as any;
 
     let query = `
@@ -238,7 +240,7 @@ export async function subscriptionRoutes(app: FastifyInstance) {
   });
 
   // ── Get single subscription ─────────────────
-  app.get("/subscriptions/:id", async (request, reply) => {
+  app.get("/subscriptions/:id", { onRequest: [authenticate] }, async (request, reply) => {
     const { id } = request.params as any;
 
     const result = await db.query(
@@ -258,7 +260,7 @@ export async function subscriptionRoutes(app: FastifyInstance) {
   });
 
   // ── Create subscription (with mid-cycle proration if applicable) ──
-  app.post("/subscriptions", async (request, reply) => {
+  app.post("/subscriptions", { onRequest: [authenticate, requireOperator] }, async (request, reply) => {
     const { account_id, product_id, service_location_id, quantity, prorate } =
       request.body as any;
 
@@ -337,7 +339,7 @@ export async function subscriptionRoutes(app: FastifyInstance) {
   });
 
   // ── Cancel subscription (queues credit for unused portion) ──
-  app.post("/subscriptions/:id/cancel", async (request, reply) => {
+  app.post("/subscriptions/:id/cancel", { onRequest: [authenticate, requireOperator] }, async (request, reply) => {
     const { id } = request.params as any;
     const { effective_date, prorate = true } = request.body as any;
 
@@ -410,7 +412,7 @@ export async function subscriptionRoutes(app: FastifyInstance) {
   });
 
   // ── Modify subscription (change product / qty / both, with proration) ──
-  app.patch("/subscriptions/:id", async (request, reply) => {
+  app.patch("/subscriptions/:id", { onRequest: [authenticate, requireOperator] }, async (request, reply) => {
     const { id } = request.params as any;
     const { product_id, quantity, prorate = true } = request.body as any;
 

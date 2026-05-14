@@ -4,11 +4,17 @@ import {
   accountLifecycleSchema,
   issueAccountCreditSchema,
 } from "../schemas.js";
+import {
+  actorFromRequest,
+  requireAdmin,
+  requireOperator,
+} from "../auth-guards.js";
 
 export async function accountRoutes(app: FastifyInstance) {
   const db = (app as any).db;
+  const authenticate = (app as any).authenticate;
 
-  app.get("/accounts", async (request, reply) => {
+  app.get("/accounts", { onRequest: [authenticate] }, async (request, reply) => {
     const { status, type, limit = 50, offset = 0 } = request.query as any;
 
     let query = "SELECT * FROM account WHERE 1=1";
@@ -31,7 +37,7 @@ export async function accountRoutes(app: FastifyInstance) {
     return { data: result.rows, count: result.rowCount };
   });
 
-  app.get("/accounts/:id", async (request, reply) => {
+  app.get("/accounts/:id", { onRequest: [authenticate] }, async (request, reply) => {
     const { id } = request.params as any;
 
     const result = await db.query(
@@ -60,7 +66,7 @@ export async function accountRoutes(app: FastifyInstance) {
     return { data: result.rows[0] };
   });
 
-  app.post("/accounts", async (request, reply) => {
+  app.post("/accounts", { onRequest: [authenticate, requireOperator] }, async (request, reply) => {
     const { account_number, account_type, service_location_id } =
       request.body as any;
 
@@ -80,7 +86,7 @@ export async function accountRoutes(app: FastifyInstance) {
   // writes an activity-log row for audit, and (for now) does NOT call
   // out to Calix -- DB state is the source of truth until that lands.
 
-  app.post("/accounts/:id/suspend", { schema: accountLifecycleSchema }, async (request, reply) => {
+  app.post("/accounts/:id/suspend", { schema: accountLifecycleSchema, onRequest: [authenticate, requireOperator] }, async (request, reply) => {
     const { id } = request.params as any;
     const { reason } = (request.body ?? {}) as { reason?: string };
 
@@ -103,8 +109,8 @@ export async function accountRoutes(app: FastifyInstance) {
     await db.query(
       `INSERT INTO activity
            (account_id, actor, action, entity_type, entity_id, details)
-       VALUES ($1, 'operator', 'suspend', 'account', $1, $2)`,
-      [id, JSON.stringify({ reason: reason ?? null, source: "manual-api" })],
+       VALUES ($1, $3, 'suspend', 'account', $1, $2)`,
+      [id, JSON.stringify({ reason: reason ?? null, source: "manual-api" }), actorFromRequest(request)],
     );
     // TODO(calix): when the real OSS client lands, call it here to drop
     // service. Currently the customer's modem stays online until Calix is
@@ -112,7 +118,7 @@ export async function accountRoutes(app: FastifyInstance) {
     return { data: result.rows[0] };
   });
 
-  app.post("/accounts/:id/reactivate", { schema: accountLifecycleSchema }, async (request, reply) => {
+  app.post("/accounts/:id/reactivate", { schema: accountLifecycleSchema, onRequest: [authenticate, requireOperator] }, async (request, reply) => {
     const { id } = request.params as any;
 
     const result = await db.query(
@@ -137,8 +143,8 @@ export async function accountRoutes(app: FastifyInstance) {
     await db.query(
       `INSERT INTO activity
            (account_id, actor, action, entity_type, entity_id, details)
-       VALUES ($1, 'operator', 'reactivate', 'account', $1, '{}'::jsonb)`,
-      [id],
+       VALUES ($1, $2, 'reactivate', 'account', $1, '{}'::jsonb)`,
+      [id, actorFromRequest(request)],
     );
     return { data: result.rows[0] };
   });
@@ -148,7 +154,7 @@ export async function accountRoutes(app: FastifyInstance) {
   // chargeback adjustment, or a manual correction. Lands in
   // account_credit table with status='pending'; next billing cycle
   // applies it as a negative line item (FIFO with other credits).
-  app.post("/accounts/:id/credits", { schema: issueAccountCreditSchema }, async (request, reply) => {
+  app.post("/accounts/:id/credits", { schema: issueAccountCreditSchema, onRequest: [authenticate, requireOperator] }, async (request, reply) => {
     const { id } = request.params as any;
     const { amount_cents, reason = "manual", description } =
       (request.body ?? {}) as {
@@ -174,13 +180,13 @@ export async function accountRoutes(app: FastifyInstance) {
     await db.query(
       `INSERT INTO activity
            (account_id, actor, action, entity_type, entity_id, details)
-       VALUES ($1, 'operator', 'issue_credit', 'account_credit', $2, $3)`,
-      [id, result.rows[0].id, JSON.stringify({ amount_cents, reason })],
+       VALUES ($1, $4, 'issue_credit', 'account_credit', $2, $3)`,
+      [id, result.rows[0].id, JSON.stringify({ amount_cents, reason }), actorFromRequest(request)],
     );
     return reply.status(201).send({ data: result.rows[0] });
   });
 
-  app.get("/accounts/:id/credits", async (request) => {
+  app.get("/accounts/:id/credits", { onRequest: [authenticate] }, async (request) => {
     const { id } = request.params as any;
     const result = await db.query(
       `SELECT * FROM account_credit
@@ -191,7 +197,7 @@ export async function accountRoutes(app: FastifyInstance) {
     return { data: result.rows, count: result.rowCount };
   });
 
-  app.post("/accounts/:id/cancel", { schema: accountLifecycleSchema }, async (request, reply) => {
+  app.post("/accounts/:id/cancel", { schema: accountLifecycleSchema, onRequest: [authenticate, requireAdmin] }, async (request, reply) => {
     const { id } = request.params as any;
     const { reason } = (request.body ?? {}) as { reason?: string };
 
@@ -214,8 +220,8 @@ export async function accountRoutes(app: FastifyInstance) {
     await db.query(
       `INSERT INTO activity
            (account_id, actor, action, entity_type, entity_id, details)
-       VALUES ($1, 'operator', 'cancel', 'account', $1, $2)`,
-      [id, JSON.stringify({ reason: reason ?? null, source: "manual-api" })],
+       VALUES ($1, $3, 'cancel', 'account', $1, $2)`,
+      [id, JSON.stringify({ reason: reason ?? null, source: "manual-api" }), actorFromRequest(request)],
     );
     return { data: result.rows[0] };
   });

@@ -6,11 +6,14 @@ import {
   listPaymentMethods,
 } from "../services/stripe.js";
 
+import { requireOperator } from "../auth-guards.js";
+
 export async function paymentMethodRoutes(app: FastifyInstance) {
   const db = (app as any).db;
+  const authenticate = (app as any).authenticate;
 
   // ── List payment methods for an account ─────
-  app.get("/accounts/:accountId/payment-methods", async (request, reply) => {
+  app.get("/accounts/:accountId/payment-methods", { onRequest: [authenticate] }, async (request, reply) => {
     const { accountId } = request.params as any;
 
     // Get Stripe customer ID from account
@@ -39,7 +42,7 @@ export async function paymentMethodRoutes(app: FastifyInstance) {
   // ── Link Stripe customer to account ─────────
   // Call this when setting up billing for an account.
   // If a Stripe customer already exists, returns it.
-  app.post("/accounts/:accountId/stripe-customer", async (request, reply) => {
+  app.post("/accounts/:accountId/stripe-customer", { onRequest: [authenticate, requireOperator] }, async (request, reply) => {
     const { accountId } = request.params as any;
 
     const acct = await db.query(
@@ -85,7 +88,7 @@ export async function paymentMethodRoutes(app: FastifyInstance) {
 
   // ── Attach payment method to account ────────
   // Frontend collects card via Stripe.js → gets a payment method ID → sends here.
-  app.post("/accounts/:accountId/payment-methods", async (request, reply) => {
+  app.post("/accounts/:accountId/payment-methods", { onRequest: [authenticate, requireOperator] }, async (request, reply) => {
     const { accountId } = request.params as any;
     const { payment_method_id } = request.body as any;
 
