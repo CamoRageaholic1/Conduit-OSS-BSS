@@ -17,7 +17,7 @@
  */
 
 import { FastifyInstance } from "fastify";
-import { Client } from "@temporalio/client";
+import { Client, WorkflowNotFoundError } from "@temporalio/client";
 
 const TASK_QUEUE = "conduit-main";
 
@@ -152,6 +152,48 @@ export async function orderRoutes(app: FastifyInstance) {
       [id],
     );
     return { data: result.rows, count: result.rowCount };
+  });
+
+  // Cancel a running provisioning workflow via its cancel_provisioning
+  // signal (so the workflow exits cleanly and writes resolution='cancelled'
+  // to dunning_run itself, instead of hard-terminating).
+  app.post("/provisioning/runs/:id/cancel", async (request, reply) => {
+    const db = (app as any).db;
+    const { id } = request.params as any;
+    const { reason } = (request.body ?? {}) as { reason?: string };
+
+    const run = await db.query(
+      `SELECT id, account_id, workflow_id, status FROM provisioning_run WHERE id = $1`,
+      [id],
+    );
+    if (run.rowCount === 0) return reply.notFound("Provisioning run not found");
+    const r = run.rows[0];
+    if (r.status !== "running") {
+      return reply.badRequest(`Provisioning run is already ${r.status}`);
+    }
+
+    try {
+      await temporal.workflow
+        .getHandle(r.workflow_id)
+        .signal("cancel_provisioning");
+    } catch (err: any) {
+      if (err instanceof WorkflowNotFoundError) {
+        // Workflow is already gone -- just update DB to reflect cancellation.
+        app.log.warn(`Provisioning workflow ${r.workflow_id} not found; marking run cancelled anyway`);
+      } else {
+        return reply.status(502).send({
+          error: "Failed to signal workflow",
+          message: err.message ?? String(err),
+        });
+      }
+    }
+    await db.query(
+      `INSERT INTO activity
+           (account_id, actor, action, entity_type, entity_id, details)
+       VALUES ($1, 'operator', 'cancel_workflow', 'provisioning_run', $2, $3)`,
+      [r.account_id, id, JSON.stringify({ reason: reason ?? null })],
+    );
+    return { data: { id, status: "cancelling" } };
   });
 
   app.get("/provisioning/runs/:id", async (request, reply) => {

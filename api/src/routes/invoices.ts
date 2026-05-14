@@ -311,4 +311,118 @@ export async function invoiceRoutes(app: FastifyInstance) {
 
     return { data: { invoice_id: id, status: "paid", method } };
   });
+
+  // ── Refund ──────────────────────────────────
+  // Stripe-side refund + Conduit-side accounting. Reads the original
+  // payment transaction to find the payment_intent_id, calls Stripe to
+  // issue the refund, then writes a 'refund' transaction row.
+  //
+  // Body:
+  //   amount_cents?: number   -- optional partial refund; omit for full
+  //   reason?: string         -- recorded in activity log
+  //
+  // The Stripe webhook for charge.refunded ALSO records a refund txn,
+  // so we use an explicit idempotency key derived from a server-issued
+  // refund id to avoid double-recording. ON CONFLICT DO NOTHING on the
+  // shared `idempotency_key` column handles it either way.
+  app.post("/invoices/:id/refund", async (request, reply) => {
+    const { id } = request.params as any;
+    const { amount_cents, reason } = (request.body ?? {}) as {
+      amount_cents?: number;
+      reason?: string;
+    };
+
+    const inv = await db.query(
+      `SELECT i.id, i.account_id, i.total_cents, i.status
+         FROM invoice i WHERE i.id = $1`,
+      [id],
+    );
+    if (inv.rowCount === 0) return reply.notFound("Invoice not found");
+    const invoice = inv.rows[0];
+    if (invoice.status !== "paid") {
+      return reply.badRequest("Only paid invoices can be refunded");
+    }
+
+    // Find the original Stripe payment transaction.
+    const txn = await db.query(
+      `SELECT processor_txn_id, amount_cents, processor
+         FROM transaction
+        WHERE invoice_id = $1 AND txn_type = 'payment'
+          AND status = 'completed' AND processor = 'stripe'
+        ORDER BY created_at DESC LIMIT 1`,
+      [id],
+    );
+    if (txn.rowCount === 0) {
+      return reply.badRequest(
+        "No Stripe payment found for this invoice -- nothing to refund through Stripe",
+      );
+    }
+    const piId = txn.rows[0].processor_txn_id;
+
+    const requested = amount_cents ?? invoice.total_cents;
+    if (requested > txn.rows[0].amount_cents) {
+      return reply.badRequest(
+        `Refund amount ${requested} exceeds original payment ${txn.rows[0].amount_cents}`,
+      );
+    }
+
+    const { refundCharge } = await import("../services/stripe.js");
+    try {
+      const refund = await refundCharge(piId, amount_cents);
+      // Mark invoice if full refund; partial leaves status='paid' but
+      // bumps balance. Operator can adjust further if needed.
+      if (requested === invoice.total_cents) {
+        await db.query(
+          `UPDATE invoice SET status = 'void', updated_at = now()
+            WHERE id = $1`,
+          [id],
+        );
+      } else {
+        await db.query(
+          `UPDATE invoice SET balance_cents = balance_cents + $2,
+                              updated_at = now()
+            WHERE id = $1`,
+          [id, requested],
+        );
+      }
+      await db.query(
+        `INSERT INTO transaction
+             (account_id, invoice_id, amount_cents, txn_type,
+              processor, processor_txn_id, idempotency_key, status)
+         VALUES ($1, $2, $3, 'refund', 'stripe', $4, $5, 'completed')
+         ON CONFLICT (idempotency_key) DO NOTHING`,
+        [
+          invoice.account_id,
+          id,
+          requested,
+          refund.id,
+          `refund-${refund.id}`,
+        ],
+      );
+      await db.query(
+        `INSERT INTO activity
+             (account_id, actor, action, entity_type, entity_id, details)
+         VALUES ($1, 'operator', 'refund', 'invoice', $2, $3)`,
+        [
+          invoice.account_id,
+          id,
+          JSON.stringify({ amount_cents: requested, reason, stripe_refund_id: refund.id }),
+        ],
+      );
+      return {
+        data: {
+          invoice_id: id,
+          refund_id: refund.id,
+          amount_cents: requested,
+          status: refund.status,
+        },
+      };
+    } catch (err: any) {
+      app.log.error({ err }, `Refund failed for invoice ${id}`);
+      return reply.status(502).send({
+        error: "Stripe refund failed",
+        message: err.message ?? String(err),
+      });
+    }
+  });
 }

@@ -1,6 +1,12 @@
 import { Link, useParams } from "react-router-dom";
 
-import { useInvoice, useWorkflowRun, type WorkflowKind } from "../api/hooks";
+import {
+  useCancelDunning,
+  useCancelProvisioning,
+  useInvoice,
+  useWorkflowRun,
+  type WorkflowKind,
+} from "../api/hooks";
 import type {
   BillingRun,
   DunningRun,
@@ -81,6 +87,7 @@ const DUNNING_STAGES = [
 function DunningDetail({ id }: { id: string | undefined }) {
   const { data, isLoading, error } = useWorkflowRun("dunning", id);
   const invoice = useInvoice(data?.data.invoice_id);
+  const cancel = useCancelDunning();
 
   if (isLoading) return <div>Loading…</div>;
   if (error) return <ErrorBox error={error} />;
@@ -98,6 +105,29 @@ function DunningDetail({ id }: { id: string | undefined }) {
           </span>
         ) : null}
       </h1>
+
+      {r.status === "running" && id ? (
+        <div className="account-actions">
+          <button
+            type="button"
+            className="danger"
+            disabled={cancel.isPending}
+            onClick={() => {
+              const reason = window.prompt("Reason for cancelling this dunning?") ?? undefined;
+              if (window.confirm("Terminate this running dunning workflow? The chain will stop where it is.")) {
+                cancel.mutate({ runId: id, reason });
+              }
+            }}
+          >
+            {cancel.isPending ? "Cancelling…" : "Cancel workflow"}
+          </button>
+          {cancel.error ? (
+            <span className="error-box">
+              {cancel.error instanceof Error ? cancel.error.message : "Cancel failed"}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="kv-grid">
         <KV
@@ -167,6 +197,8 @@ const PROVISIONING_STAGES = [
 
 function ProvisioningDetail({ id }: { id: string | undefined }) {
   const { data, isLoading, error } = useWorkflowRun("provisioning", id);
+  const cancel = useCancelProvisioning();
+
   if (isLoading) return <div>Loading…</div>;
   if (error) return <ErrorBox error={error} />;
   if (!data) return <div>Not found</div>;
@@ -183,6 +215,29 @@ function ProvisioningDetail({ id }: { id: string | undefined }) {
           </span>
         ) : null}
       </h1>
+
+      {r.status === "running" && id ? (
+        <div className="account-actions">
+          <button
+            type="button"
+            className="danger"
+            disabled={cancel.isPending}
+            onClick={() => {
+              const reason = window.prompt("Reason for cancelling this provisioning?") ?? undefined;
+              if (window.confirm("Cancel this provisioning workflow? The account will stay in 'lead' status; operator must follow up.")) {
+                cancel.mutate({ runId: id, reason });
+              }
+            }}
+          >
+            {cancel.isPending ? "Cancelling…" : "Cancel workflow"}
+          </button>
+          {cancel.error ? (
+            <span className="error-box">
+              {cancel.error instanceof Error ? cancel.error.message : "Cancel failed"}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="kv-grid">
         <KV
