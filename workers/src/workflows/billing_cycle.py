@@ -24,6 +24,7 @@ from datetime import timedelta, date
 from dataclasses import dataclass
 
 from temporalio import workflow
+from temporalio.common import RetryPolicy
 
 with workflow.unsafe.imports_passed_through():
     from src.activities.billing_activities import (
@@ -84,7 +85,7 @@ class BillingCycleWorkflow:
                 find_billable_accounts,
                 arg=billing_day,
                 start_to_close_timeout=timedelta(minutes=2),
-                retry_policy=workflow.RetryPolicy(maximum_attempts=3),
+                retry_policy=RetryPolicy(maximum_attempts=3),
             )
 
             if not accounts:
@@ -133,7 +134,7 @@ class BillingCycleWorkflow:
                         "period_end": period_end,
                     },
                     start_to_close_timeout=timedelta(minutes=2),
-                    retry_policy=workflow.RetryPolicy(
+                    retry_policy=RetryPolicy(
                         maximum_attempts=3,
                         initial_interval=timedelta(seconds=5),
                     ),
@@ -163,7 +164,7 @@ class BillingCycleWorkflow:
                         "invoice_number": invoice_result.get("invoice_number", ""),
                     },
                     start_to_close_timeout=timedelta(seconds=60),
-                    retry_policy=workflow.RetryPolicy(
+                    retry_policy=RetryPolicy(
                         maximum_attempts=2,  # Stripe idempotency handles retries
                         initial_interval=timedelta(seconds=10),
                         non_retryable_error_types=["stripe.error.CardError"],
@@ -182,7 +183,7 @@ class BillingCycleWorkflow:
                         "error_message": charge_result.get("error_message"),
                     },
                     start_to_close_timeout=timedelta(seconds=30),
-                    retry_policy=workflow.RetryPolicy(maximum_attempts=3),
+                    retry_policy=RetryPolicy(maximum_attempts=3),
                 )
 
                 if charge_result["success"]:

@@ -16,6 +16,7 @@ Each run:
 
 from datetime import timedelta
 from temporalio import workflow
+from temporalio.common import RetryPolicy
 
 with workflow.unsafe.imports_passed_through():
     from src.activities.gaiia_sync_activities import (
@@ -60,7 +61,7 @@ class GaiiaSyncWorkflow:
                 fetch_gaiia_accounts,
                 arg=since,
                 start_to_close_timeout=timedelta(minutes=5),
-                retry_policy=workflow.RetryPolicy(
+                retry_policy=RetryPolicy(
                     maximum_attempts=3,
                     initial_interval=timedelta(seconds=10),
                 ),
@@ -78,7 +79,7 @@ class GaiiaSyncWorkflow:
                 fetch_gaiia_products,
                 arg=since,
                 start_to_close_timeout=timedelta(minutes=5),
-                retry_policy=workflow.RetryPolicy(
+                retry_policy=RetryPolicy(
                     maximum_attempts=3,
                     initial_interval=timedelta(seconds=10),
                 ),
@@ -96,7 +97,7 @@ class GaiiaSyncWorkflow:
                 fetch_gaiia_subscriptions,
                 arg=since,
                 start_to_close_timeout=timedelta(minutes=5),
-                retry_policy=workflow.RetryPolicy(
+                retry_policy=RetryPolicy(
                     maximum_attempts=3,
                     initial_interval=timedelta(seconds=10),
                 ),

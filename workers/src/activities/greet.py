@@ -20,7 +20,8 @@ async def check_database() -> dict:
         async with await psycopg.AsyncConnection.connect(database_url) as conn:
             async with conn.cursor() as cur:
                 await cur.execute("SELECT COUNT(*) FROM account")
-                count = (await cur.fetchone())[0]
+                row = await cur.fetchone()
+                count = row[0] if row else 0
                 return {"status": "ok", "account_count": count}
     except Exception as e:
         activity.logger.error(f"Database check failed: {e}")
