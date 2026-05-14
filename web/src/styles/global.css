@@ -265,6 +265,47 @@ button.primary:disabled {
   cursor: not-allowed;
 }
 
+button.secondary {
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  padding: 0.4rem 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+button.secondary:hover { border-color: var(--accent); }
+
+button.danger {
+  background: rgba(239, 68, 68, 0.1);
+  color: var(--bad);
+  border: 1px solid var(--bad);
+  border-radius: 0.25rem;
+  padding: 0.4rem 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+button.danger:hover { background: rgba(239, 68, 68, 0.2); }
+
+button.small-btn {
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+button.small-btn:hover { border-color: var(--accent); }
+button.small-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.account-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.75rem 0;
+}
+
 /* ── account detail ───────────────────────────────────────────────── */
 
 .page-header {

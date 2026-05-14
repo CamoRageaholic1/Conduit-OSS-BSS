@@ -234,4 +234,81 @@ export async function invoiceRoutes(app: FastifyInstance) {
       });
     }
   });
+
+  // ── Manual mark-paid ────────────────────────
+  // For payments that bypass Stripe: paper check, ACH transfer received
+  // out-of-band, cash, wire, etc. Records a transaction with processor
+  // 'manual' and idempotency key derived from invoice + sequence so a
+  // double-submit (e.g. operator double-clicks) is a no-op.
+  //
+  // Also signals any running dunning workflow for this invoice so the
+  // payment_received signal short-circuits the chain -- same UX as a
+  // Stripe payment landing.
+  app.post("/invoices/:id/mark-paid", async (request, reply) => {
+    const { id } = request.params as any;
+    const { method = "manual", reference } = (request.body ?? {}) as {
+      method?: "check" | "cash" | "ach" | "wire" | "manual";
+      reference?: string;
+    };
+
+    const inv = await db.query(
+      `SELECT id, account_id, total_cents, status FROM invoice WHERE id = $1`,
+      [id],
+    );
+    if (inv.rowCount === 0) return reply.notFound("Invoice not found");
+
+    const invoice = inv.rows[0];
+    if (invoice.status === "paid") {
+      return reply.badRequest("Invoice is already paid");
+    }
+    if (invoice.status === "void") {
+      return reply.badRequest("Invoice is void");
+    }
+
+    await db.query(
+      `UPDATE invoice
+          SET status = 'paid', paid_at = now(), balance_cents = 0,
+              updated_at = now()
+        WHERE id = $1`,
+      [id],
+    );
+    await db.query(
+      `INSERT INTO transaction
+           (account_id, invoice_id, amount_cents, txn_type,
+            processor, processor_txn_id, idempotency_key, status)
+       VALUES ($1, $2, $3, 'payment', $4, $5, $6, 'completed')
+       ON CONFLICT (idempotency_key) DO NOTHING`,
+      [
+        invoice.account_id,
+        id,
+        invoice.total_cents,
+        method,
+        reference ?? `manual-${id}`,
+        `manual-${id}`,
+      ],
+    );
+
+    // Signal any in-flight dunning workflow for this invoice. Same shape
+    // as the Stripe webhook's payment_intent.succeeded handler -- if no
+    // dunning is running we silently no-op.
+    const temporal = (app as any).temporal as
+      | import("@temporalio/client").Client
+      | undefined;
+    if (temporal) {
+      const { WorkflowNotFoundError } = await import("@temporalio/client");
+      try {
+        const handle = temporal.workflow.getHandle(`dunning-${id}`);
+        await handle.signal("payment_received");
+        app.log.info(`Signalled dunning workflow for invoice ${id} after manual mark-paid`);
+      } catch (err: any) {
+        if (!(err instanceof WorkflowNotFoundError)) {
+          app.log.warn(
+            `Failed to signal dunning workflow for ${id} after manual mark-paid: ${err.message}`,
+          );
+        }
+      }
+    }
+
+    return { data: { invoice_id: id, status: "paid", method } };
+  });
 }

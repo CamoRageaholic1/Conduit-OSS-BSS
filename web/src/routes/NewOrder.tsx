@@ -16,6 +16,7 @@ const emptyOrder: OrderInput = {
   zip: "",
   billing_day: 15,
   account_type: "residential",
+  stripe_customer_id: "",
 };
 
 export function NewOrder() {
@@ -28,8 +29,17 @@ export function NewOrder() {
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Strip empty-string optional fields so they don't get sent as "" --
+    // the API treats missing-vs-empty differently for some fields (e.g.
+    // stripe_customer_id, which is either a real "cus_..." or absent).
+    const clean: OrderInput = {
+      ...order,
+      email: order.email?.trim() || undefined,
+      phone: order.phone?.trim() || undefined,
+      stripe_customer_id: order.stripe_customer_id?.trim() || undefined,
+    };
     try {
-      await createOrder.mutateAsync(order);
+      await createOrder.mutateAsync(clean);
       // After kicking the workflow, drop the operator on the workflow runs page
       // so they can watch the new provisioning_run advance through its stages.
       navigate("/workflows/provisioning");
@@ -77,6 +87,13 @@ export function NewOrder() {
               max={28}
               value={order.billing_day ?? 15}
               onChange={(e) => update("billing_day", Number(e.target.value))}
+            />
+          </Field>
+          <Field label="Stripe customer ID (optional)">
+            <input
+              value={order.stripe_customer_id ?? ""}
+              onChange={(e) => update("stripe_customer_id", e.target.value)}
+              placeholder="cus_..."
             />
           </Field>
         </fieldset>

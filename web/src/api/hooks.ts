@@ -21,6 +21,12 @@ import type {
   SubscriptionListItem,
 } from "./types";
 
+type AccountActionResponse = ItemResponse<Account>;
+type InvoiceMarkPaidBody = {
+  method?: "check" | "cash" | "ach" | "wire" | "manual";
+  reference?: string;
+};
+
 // ── Accounts ───────────────────────────────────────────────────────────
 
 export function useAccounts(params: { limit?: number; offset?: number } = {}) {
@@ -71,6 +77,72 @@ export function useAccountDunning(accountId: string | undefined) {
     queryFn: () =>
       api.get<ListResponse<DunningRun>>(`/dunning/accounts/${accountId}/runs`),
     enabled: !!accountId,
+  });
+}
+
+export function useAccountProvisioning(accountId: string | undefined) {
+  return useQuery({
+    queryKey: ["provisioning", "by-account", accountId],
+    queryFn: () =>
+      api.get<ListResponse<ProvisioningRun>>(
+        `/provisioning/accounts/${accountId}/runs`,
+      ),
+    enabled: !!accountId,
+  });
+}
+
+// ── Account lifecycle mutations ────────────────────────────────────────
+
+function makeAccountActionHook(action: "suspend" | "reactivate" | "cancel") {
+  return function useAccountAction() {
+    const qc = useQueryClient();
+    return useMutation({
+      mutationFn: ({
+        id,
+        reason,
+      }: {
+        id: string;
+        reason?: string;
+      }) =>
+        api.post<AccountActionResponse>(
+          `/accounts/${id}/${action}`,
+          reason ? { reason } : {},
+        ),
+      onSuccess: (_, vars) => {
+        qc.invalidateQueries({ queryKey: ["accounts"] });
+        qc.invalidateQueries({ queryKey: ["accounts", vars.id] });
+        qc.invalidateQueries({
+          queryKey: ["subscriptions", "by-account", vars.id],
+        });
+      },
+    });
+  };
+}
+
+export const useSuspendAccount = makeAccountActionHook("suspend");
+export const useReactivateAccount = makeAccountActionHook("reactivate");
+export const useCancelAccount = makeAccountActionHook("cancel");
+
+// ── Invoice mark-paid ──────────────────────────────────────────────────
+
+export function useMarkInvoicePaid() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      invoiceId,
+      body,
+    }: {
+      invoiceId: string;
+      body?: InvoiceMarkPaidBody;
+    }) =>
+      api.post<{ data: { invoice_id: string; status: string; method: string } }>(
+        `/invoices/${invoiceId}/mark-paid`,
+        body ?? {},
+      ),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["invoices"] });
+      qc.invalidateQueries({ queryKey: ["dunning"] });
+    },
   });
 }
 

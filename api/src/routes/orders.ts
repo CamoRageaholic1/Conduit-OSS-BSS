@@ -34,6 +34,11 @@ interface OrderBody {
   country?: string;
   billing_day?: number;
   account_type?: "residential" | "small_business" | "enterprise";
+  // Optional: pre-existing Stripe customer ID. If provided, the new account
+  // is linked to that customer immediately. If not, the account is created
+  // without Stripe linkage and an operator (or a later workflow step) can
+  // wire one up via POST /accounts/:id/stripe-customer.
+  stripe_customer_id?: string;
   // For tests: compress the Calix-wait timeout. Defaults to 7 days.
   calix_timeout_days?: number;
 }
@@ -81,6 +86,7 @@ export async function orderRoutes(app: FastifyInstance) {
               country: body.country,
               billing_day: body.billing_day,
               account_type: body.account_type,
+              stripe_customer_id: body.stripe_customer_id,
             },
             ...(body.calix_timeout_days !== undefined
               ? { calix_timeout_days: body.calix_timeout_days }
@@ -133,6 +139,18 @@ export async function orderRoutes(app: FastifyInstance) {
     params.push(limit, offset);
 
     const result = await db.query(query, params);
+    return { data: result.rows, count: result.rowCount };
+  });
+
+  app.get("/provisioning/accounts/:id/runs", async (request) => {
+    const db = (app as any).db;
+    const { id } = request.params as any;
+    const result = await db.query(
+      `SELECT * FROM provisioning_run
+        WHERE account_id = $1
+        ORDER BY started_at DESC`,
+      [id],
+    );
     return { data: result.rows, count: result.rowCount };
   });
 
