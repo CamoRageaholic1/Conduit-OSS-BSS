@@ -1,0 +1,77 @@
+/**
+ * Build a Fastify app instance without listening on a port.
+ *
+ * Extracted from index.ts so tests can spin up an isolated app with a
+ * test DB pool + fake Temporal client and exercise routes via
+ * `app.inject()` -- no port allocation, no test ordering races.
+ */
+
+import Fastify, {
+  FastifyInstance,
+  FastifyReply,
+  FastifyRequest,
+} from "fastify";
+import cors from "@fastify/cors";
+import sensible from "@fastify/sensible";
+import jwt from "@fastify/jwt";
+import type { Pool } from "pg";
+import type { Client as TemporalClient } from "@temporalio/client";
+
+import { healthRoutes } from "./routes/health.js";
+import { authRoutes } from "./routes/auth.js";
+import { accountRoutes } from "./routes/accounts.js";
+import { productRoutes } from "./routes/products.js";
+import { subscriptionRoutes } from "./routes/subscriptions.js";
+import { invoiceRoutes } from "./routes/invoices.js";
+import { paymentMethodRoutes } from "./routes/payment-methods.js";
+import { billingRoutes } from "./routes/billing.js";
+import { dunningRoutes } from "./routes/dunning.js";
+import { orderRoutes } from "./routes/orders.js";
+
+export interface BuildAppOptions {
+  db: Pool;
+  /** Production passes a real Temporal Client; tests pass a stub. */
+  temporal: TemporalClient | unknown;
+  jwtSecret: string;
+  /** Override the Fastify logger -- tests usually pass false to silence. */
+  logger?: boolean | Record<string, unknown>;
+}
+
+export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> {
+  const app = Fastify({
+    logger: opts.logger ?? {
+      level: process.env.NODE_ENV === "production" ? "info" : "debug",
+    },
+  });
+
+  await app.register(cors, { origin: true });
+  await app.register(sensible);
+  await app.register(jwt, { secret: opts.jwtSecret });
+
+  app.decorate(
+    "authenticate",
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        await request.jwtVerify();
+      } catch {
+        return reply.unauthorized("Missing or invalid token");
+      }
+    },
+  );
+
+  app.decorate("db", opts.db);
+  app.decorate("temporal", opts.temporal as TemporalClient);
+
+  await app.register(healthRoutes);
+  await app.register(authRoutes, { prefix: "/api/v1" });
+  await app.register(accountRoutes, { prefix: "/api/v1" });
+  await app.register(productRoutes, { prefix: "/api/v1" });
+  await app.register(subscriptionRoutes, { prefix: "/api/v1" });
+  await app.register(invoiceRoutes, { prefix: "/api/v1" });
+  await app.register(paymentMethodRoutes, { prefix: "/api/v1" });
+  await app.register(billingRoutes, { prefix: "/api/v1" });
+  await app.register(dunningRoutes, { prefix: "/api/v1" });
+  await app.register(orderRoutes, { prefix: "/api/v1" });
+
+  return app;
+}
