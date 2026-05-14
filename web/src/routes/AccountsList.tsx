@@ -1,3 +1,5 @@
+import { Link } from "react-router-dom";
+
 import { useAccounts } from "../api/hooks";
 
 export function AccountsList() {
@@ -35,8 +37,12 @@ export function AccountsList() {
             </tr>
           ) : (
             rows.map((a) => (
-              <tr key={a.id}>
-                <td><code>{a.account_number}</code></td>
+              <tr key={a.id} className="row-link">
+                <td>
+                  <Link to={`/accounts/${a.id}`} className="row-link-anchor">
+                    <code>{a.account_number}</code>
+                  </Link>
+                </td>
                 <td><StatusBadge status={a.status} /></td>
                 <td>{a.account_type}</td>
                 <td>{a.billing_day ?? "—"}</td>

@@ -110,3 +110,55 @@ export interface OrderResponse {
   account_number: string;
   status: "started" | "already_running";
 }
+
+// Account detail response -- account + embedded contacts + subscriptions.
+export interface AccountContactSummary {
+  id: string;
+  first_name: string;
+  last_name: string;
+  email: string | null;
+  is_primary: boolean | null;
+}
+
+export interface AccountSubscriptionSummary {
+  id: string;
+  product_id: string;
+  status: "pending" | "active" | "suspended" | "cancelled";
+  started_at: string | null;
+}
+
+export interface AccountDetail extends Account {
+  contacts: AccountContactSummary[] | null;
+  subscriptions: AccountSubscriptionSummary[] | null;
+}
+
+// Invoices
+export interface Invoice {
+  id: string;
+  account_id: string;
+  invoice_number: string;
+  status: "draft" | "issued" | "paid" | "partial" | "overdue" | "void" | "written_off";
+  period_start: string;
+  period_end: string;
+  due_date: string;
+  subtotal_cents: number;
+  tax_cents: number;
+  total_cents: number;
+  balance_cents: number;
+  paid_at: string | null;
+  created_at: string;
+}
+
+// Subscriptions returned by GET /subscriptions?account_id=
+export interface SubscriptionListItem {
+  id: string;
+  account_id: string;
+  product_id: string;
+  product_name: string;
+  price_cents: number;
+  quantity: number;
+  status: "pending" | "active" | "suspended" | "cancelled";
+  override_price_cents: number | null;
+  started_at: string | null;
+  cancelled_at: string | null;
+}

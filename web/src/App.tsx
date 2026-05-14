@@ -3,6 +3,7 @@ import { Routes, Route, Navigate } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { Dashboard } from "./routes/Dashboard";
 import { AccountsList } from "./routes/AccountsList";
+import { AccountDetail } from "./routes/AccountDetail";
 import { NewOrder } from "./routes/NewOrder";
 import { WorkflowRuns } from "./routes/WorkflowRuns";
 
@@ -12,6 +13,7 @@ export function App() {
       <Route element={<Layout />}>
         <Route index element={<Dashboard />} />
         <Route path="accounts" element={<AccountsList />} />
+        <Route path="accounts/:id" element={<AccountDetail />} />
         <Route path="orders/new" element={<NewOrder />} />
         <Route path="workflows" element={<Navigate to="/workflows/provisioning" replace />} />
         <Route path="workflows/:kind" element={<WorkflowRuns />} />
