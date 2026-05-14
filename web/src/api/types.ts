@@ -102,6 +102,7 @@ export interface OrderInput {
   country?: string;
   billing_day?: number;
   account_type?: "residential" | "small_business" | "enterprise";
+  stripe_customer_id?: string;
 }
 
 export interface OrderResponse {

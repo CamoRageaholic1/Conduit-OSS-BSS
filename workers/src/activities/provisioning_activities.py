@@ -61,6 +61,7 @@ async def create_account_from_order(order: dict) -> str:
     account_number = order["account_number"]
     billing_day = order.get("billing_day", 15)
     account_type = order.get("account_type", "residential")
+    stripe_customer_id = order.get("stripe_customer_id")
 
     async with await psycopg.AsyncConnection.connect(DATABASE_URL) as conn:
         async with conn.cursor() as cur:
@@ -83,16 +84,22 @@ async def create_account_from_order(order: dict) -> str:
                 raise RuntimeError("service_location insert returned no row")
             service_location_id = loc_row[0]
 
-            # Account. Idempotent on account_number.
+            # Account. Idempotent on account_number. stripe_customer_id is
+            # optional -- when provided here it skips the separate
+            # POST /accounts/:id/stripe-customer step.
             await cur.execute(
                 """INSERT INTO account
                        (account_number, status, account_type, billing_day,
-                        service_location_id)
-                   VALUES (%s, 'lead', %s, %s, %s)
+                        service_location_id, stripe_customer_id)
+                   VALUES (%s, 'lead', %s, %s, %s, %s)
                    ON CONFLICT (account_number) DO UPDATE
-                       SET updated_at = now()
+                       SET stripe_customer_id = COALESCE(
+                               account.stripe_customer_id,
+                               EXCLUDED.stripe_customer_id),
+                           updated_at = now()
                    RETURNING id""",
-                (account_number, account_type, billing_day, service_location_id),
+                (account_number, account_type, billing_day, service_location_id,
+                 stripe_customer_id),
             )
             acct_row = await cur.fetchone()
             if acct_row is None:

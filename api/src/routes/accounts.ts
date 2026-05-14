@@ -68,4 +68,102 @@ export async function accountRoutes(app: FastifyInstance) {
 
     return reply.status(201).send({ data: result.rows[0] });
   });
+
+  // ── Account lifecycle actions ───────────────
+  // Operator-facing endpoints for manual state changes outside the
+  // workflow-driven path. Each one cascades to active subscriptions,
+  // writes an activity-log row for audit, and (for now) does NOT call
+  // out to Calix -- DB state is the source of truth until that lands.
+
+  app.post("/accounts/:id/suspend", async (request, reply) => {
+    const { id } = request.params as any;
+    const { reason } = (request.body ?? {}) as { reason?: string };
+
+    const result = await db.query(
+      `UPDATE account
+          SET status = 'suspended', suspended_at = now(), updated_at = now()
+        WHERE id = $1 AND status NOT IN ('suspended', 'cancelled')
+        RETURNING *`,
+      [id],
+    );
+    if (result.rowCount === 0) {
+      return reply.badRequest("Account not found or already suspended/cancelled");
+    }
+    await db.query(
+      `UPDATE subscription
+          SET status = 'suspended', updated_at = now()
+        WHERE account_id = $1 AND status = 'active'`,
+      [id],
+    );
+    await db.query(
+      `INSERT INTO activity
+           (account_id, actor, action, entity_type, entity_id, details)
+       VALUES ($1, 'operator', 'suspend', 'account', $1, $2)`,
+      [id, JSON.stringify({ reason: reason ?? null, source: "manual-api" })],
+    );
+    // TODO(calix): when the real OSS client lands, call it here to drop
+    // service. Currently the customer's modem stays online until Calix is
+    // told otherwise.
+    return { data: result.rows[0] };
+  });
+
+  app.post("/accounts/:id/reactivate", async (request, reply) => {
+    const { id } = request.params as any;
+
+    const result = await db.query(
+      `UPDATE account
+          SET status = 'active', suspended_at = NULL, updated_at = now()
+        WHERE id = $1 AND status = 'suspended'
+        RETURNING *`,
+      [id],
+    );
+    if (result.rowCount === 0) {
+      return reply.badRequest("Account not found or not in suspended state");
+    }
+    // Bring previously-suspended subscriptions back. Already-cancelled
+    // subscriptions stay cancelled -- reactivating those is a separate
+    // explicit action.
+    await db.query(
+      `UPDATE subscription
+          SET status = 'active', updated_at = now()
+        WHERE account_id = $1 AND status = 'suspended'`,
+      [id],
+    );
+    await db.query(
+      `INSERT INTO activity
+           (account_id, actor, action, entity_type, entity_id, details)
+       VALUES ($1, 'operator', 'reactivate', 'account', $1, '{}'::jsonb)`,
+      [id],
+    );
+    return { data: result.rows[0] };
+  });
+
+  app.post("/accounts/:id/cancel", async (request, reply) => {
+    const { id } = request.params as any;
+    const { reason } = (request.body ?? {}) as { reason?: string };
+
+    const result = await db.query(
+      `UPDATE account
+          SET status = 'cancelled', cancelled_at = now(), updated_at = now()
+        WHERE id = $1 AND status != 'cancelled'
+        RETURNING *`,
+      [id],
+    );
+    if (result.rowCount === 0) {
+      return reply.badRequest("Account not found or already cancelled");
+    }
+    await db.query(
+      `UPDATE subscription
+          SET status = 'cancelled', cancelled_at = now(), updated_at = now()
+        WHERE account_id = $1 AND status != 'cancelled'`,
+      [id],
+    );
+    await db.query(
+      `INSERT INTO activity
+           (account_id, actor, action, entity_type, entity_id, details)
+       VALUES ($1, 'operator', 'cancel', 'account', $1, $2)`,
+      [id, JSON.stringify({ reason: reason ?? null, source: "manual-api" })],
+    );
+    return { data: result.rows[0] };
+  });
 }
