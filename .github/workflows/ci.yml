@@ -42,6 +42,49 @@ jobs:
       - run: ruff check src/
       - run: mypy src/ --ignore-missing-imports
 
+  worker-test:
+    name: Workers — Pytest (Temporal time-skipping + Postgres)
+    runs-on: ubuntu-latest
+    # postgis/postgis image bundles Postgres 16 + PostGIS 3.4 -- matches the
+    # PGDG combination the dev VM uses.
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: conduit
+          POSTGRES_PASSWORD: conduit
+          POSTGRES_DB: conduit
+        ports:
+          - 5432:5432
+        # Wait until pg_isready before steps start -- prevents flaky early
+        # "connection refused" on cold starts.
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install worker test deps
+        working-directory: workers
+        run: pip install -r requirements-dev.txt
+      - name: Apply migrations
+        env:
+          PGPASSWORD: conduit
+        run: |
+          for m in db/migrations/*.sql; do
+            echo "==> $m"
+            psql -h localhost -U conduit -d conduit -f "$m"
+          done
+      - name: Run pytest
+        working-directory: workers
+        env:
+          DATABASE_URL: postgresql://conduit:conduit@localhost:5432/conduit
+        run: pytest tests/ -v
+
   docker-build:
     name: Docker — Build Images
     runs-on: ubuntu-latest
