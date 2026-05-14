@@ -1,4 +1,12 @@
-"""Conduit Temporal Worker — entry point."""
+"""
+Conduit Temporal Worker — entry point.
+
+Connects to the Temporal server and starts polling the task queue
+for workflow and activity tasks.
+
+Usage:
+  python -m src.worker
+"""
 
 import asyncio
 import os
@@ -8,11 +16,24 @@ from temporalio.client import Client
 from temporalio.worker import Worker
 
 from src.workflows.hello import HelloConduitWorkflow
+from src.workflows.gaiia_sync import GaiiaSyncWorkflow
 from src.activities.greet import say_hello, check_database
+from src.activities.gaiia_sync_activities import (
+    fetch_gaiia_accounts,
+    fetch_gaiia_products,
+    fetch_gaiia_subscriptions,
+    diff_and_upsert_accounts,
+    diff_and_upsert_products,
+    diff_and_upsert_subscriptions,
+    record_sync_checkpoint,
+    get_last_sync_checkpoint,
+)
 
+# ── Config ──────────────────────────────────────
 TEMPORAL_ADDRESS = os.environ.get("TEMPORAL_ADDRESS", "temporal:7233")
 TASK_QUEUE = os.environ.get("TASK_QUEUE", "conduit-main")
 
+# ── Logging ─────────────────────────────────────
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
@@ -30,10 +51,21 @@ async def main():
         task_queue=TASK_QUEUE,
         workflows=[
             HelloConduitWorkflow,
+            GaiiaSyncWorkflow,
         ],
         activities=[
+            # Hello world
             say_hello,
             check_database,
+            # Gaiia sync
+            fetch_gaiia_accounts,
+            fetch_gaiia_products,
+            fetch_gaiia_subscriptions,
+            diff_and_upsert_accounts,
+            diff_and_upsert_products,
+            diff_and_upsert_subscriptions,
+            record_sync_checkpoint,
+            get_last_sync_checkpoint,
         ],
     )
 
