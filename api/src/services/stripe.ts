@@ -4,12 +4,34 @@
 
 import Stripe from "stripe";
 
-const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || "";
+// Lazy-init: don't construct the Stripe client at module load. Tests that
+// don't touch Stripe shouldn't have to set STRIPE_SECRET_KEY just to
+// import this module, and a misconfigured prod boot should fail at the
+// first Stripe call (where the stack trace is meaningful) rather than at
+// `import Stripe from "..."` (which is opaque).
+let _stripe: Stripe | null = null;
+function getStripe(): Stripe {
+  if (_stripe) return _stripe;
+  const key = process.env.STRIPE_SECRET_KEY;
+  if (!key) {
+    throw new Error(
+      "STRIPE_SECRET_KEY is not set -- cannot make Stripe API calls. " +
+        "Set it in your environment or .env file.",
+    );
+  }
+  _stripe = new Stripe(key, {
+    appInfo: { name: "Conduit BSS", version: "0.1.0" },
+  });
+  return _stripe;
+}
 
-export const stripe = new Stripe(STRIPE_SECRET_KEY, {
-  appInfo: {
-    name: "Conduit BSS",
-    version: "0.1.0",
+// Exported as a Proxy so existing call sites that import `stripe`
+// directly (e.g. webhooks.ts uses `stripe.webhooks.constructEvent`)
+// keep working without rewrites. Property access on `stripe.x` triggers
+// getStripe() on first use.
+export const stripe = new Proxy({} as Stripe, {
+  get(_target, prop, receiver) {
+    return Reflect.get(getStripe(), prop, receiver);
   },
 });
 
