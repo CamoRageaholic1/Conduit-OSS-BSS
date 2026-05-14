@@ -11,6 +11,7 @@ import { invoiceRoutes } from "./routes/invoices.js";
 import { paymentMethodRoutes } from "./routes/payment-methods.js";
 import { webhookRoutes } from "./routes/webhooks.js";
 import { billingRoutes } from "./routes/billing.js";
+import { dunningRoutes } from "./routes/dunning.js";
 
 const PORT = parseInt(process.env.PORT || "3000", 10);
 const DATABASE_URL = process.env.DATABASE_URL!;
@@ -65,6 +66,7 @@ async function main() {
   await app.register(invoiceRoutes, { prefix: "/api/v1" });
   await app.register(paymentMethodRoutes, { prefix: "/api/v1" });
   await app.register(billingRoutes, { prefix: "/api/v1" });
+  await app.register(dunningRoutes, { prefix: "/api/v1" });
 
   // ── Webhooks (separate prefix, raw body) ─────
   // Stripe webhooks need raw body for signature verification,

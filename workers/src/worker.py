@@ -18,6 +18,7 @@ from temporalio.worker import Worker
 from src.workflows.hello import HelloConduitWorkflow
 from src.workflows.gaiia_sync import GaiiaSyncWorkflow
 from src.workflows.billing_cycle import BillingCycleWorkflow
+from src.workflows.dunning import DunningWorkflow
 from src.activities.greet import say_hello, check_database
 from src.activities.gaiia_sync_activities import (
     fetch_gaiia_accounts,
@@ -36,6 +37,16 @@ from src.activities.billing_activities import (
     charge_invoice,
     record_payment_result,
     complete_billing_run,
+)
+from src.activities.dunning_activities import (
+    create_dunning_run,
+    check_invoice_paid,
+    send_payment_reminder,
+    send_formal_notice,
+    suspend_service,
+    cancel_account,
+    record_dunning_event,
+    resolve_dunning_run,
 )
 
 # ── Config ──────────────────────────────────────
@@ -62,6 +73,7 @@ async def main():
             HelloConduitWorkflow,
             GaiiaSyncWorkflow,
             BillingCycleWorkflow,
+            DunningWorkflow,
         ],
         activities=[
             # Hello world
@@ -83,6 +95,15 @@ async def main():
             charge_invoice,
             record_payment_result,
             complete_billing_run,
+            # Dunning
+            create_dunning_run,
+            check_invoice_paid,
+            send_payment_reminder,
+            send_formal_notice,
+            suspend_service,
+            cancel_account,
+            record_dunning_event,
+            resolve_dunning_run,
         ],
     )
 

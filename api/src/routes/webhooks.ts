@@ -9,12 +9,17 @@
  */
 
 import { FastifyInstance } from "fastify";
+import { Client, WorkflowNotFoundError } from "@temporalio/client";
 import { stripe } from "../services/stripe.js";
 
 const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "";
 
+// Workflow ID convention -- must match what DunningWorkflow uses internally.
+const dunningWorkflowId = (invoiceId: string) => `dunning-${invoiceId}`;
+
 export async function webhookRoutes(app: FastifyInstance) {
   const db = (app as any).db;
+  const temporal: Client = (app as any).temporal;
 
   // Stripe sends raw body — need to register raw content type
   app.addContentTypeParser(
@@ -72,6 +77,20 @@ export async function webhookRoutes(app: FastifyInstance) {
             );
           }
           app.log.info(`Invoice ${invoiceId} marked paid via ${pi.id}`);
+
+          // Signal any running dunning workflow for this invoice so it
+          // short-circuits the rest of the escalation chain.
+          try {
+            const handle = temporal.workflow.getHandle(dunningWorkflowId(invoiceId));
+            await handle.signal("payment_received");
+            app.log.info(`Signalled dunning workflow for invoice ${invoiceId}`);
+          } catch (err: any) {
+            if (err instanceof WorkflowNotFoundError) {
+              // No dunning was running -- normal case for first-attempt payments.
+            } else {
+              app.log.warn(`Failed to signal dunning workflow for ${invoiceId}: ${err.message}`);
+            }
+          }
         }
         break;
       }
@@ -106,7 +125,26 @@ export async function webhookRoutes(app: FastifyInstance) {
           }
           app.log.warn(`Payment failed for invoice ${invoiceId}: ${pi.last_payment_error?.message}`);
 
-          // TODO: trigger dunning workflow via Temporal signal
+          // Kick off (or no-op re-enter) the dunning escalation chain.
+          // Workflow ID is deterministic per invoice; if one is already
+          // running we don't start a duplicate.
+          if (accountId) {
+            const workflowId = dunningWorkflowId(invoiceId);
+            try {
+              await temporal.workflow.start("DunningWorkflow", {
+                taskQueue: "conduit-main",
+                workflowId,
+                args: [{ invoice_id: invoiceId, account_id: accountId }],
+              });
+              app.log.info(`Started dunning workflow ${workflowId}`);
+            } catch (err: any) {
+              if (err.name === "WorkflowExecutionAlreadyStartedError") {
+                app.log.info(`Dunning workflow already running for ${invoiceId}`);
+              } else {
+                app.log.error({ err }, `Failed to start dunning workflow for ${invoiceId}`);
+              }
+            }
+          }
         }
         break;
       }
