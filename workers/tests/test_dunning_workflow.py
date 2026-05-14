@@ -25,7 +25,6 @@ import uuid
 
 import psycopg
 import pytest
-from temporalio.client import WorkflowFailureError
 from temporalio.worker import Worker
 
 from src.activities.dunning_activities import (

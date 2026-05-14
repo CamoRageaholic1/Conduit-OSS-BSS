@@ -27,7 +27,6 @@ import uuid
 from collections.abc import AsyncIterator
 
 import psycopg
-import pytest
 import pytest_asyncio
 from temporalio.testing import WorkflowEnvironment
 

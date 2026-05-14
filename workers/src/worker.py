@@ -19,6 +19,7 @@ from src.workflows.hello import HelloConduitWorkflow
 from src.workflows.gaiia_sync import GaiiaSyncWorkflow
 from src.workflows.billing_cycle import BillingCycleWorkflow
 from src.workflows.dunning import DunningWorkflow
+from src.workflows.provisioning import ProvisioningWorkflow
 from src.activities.greet import say_hello, check_database
 from src.activities.gaiia_sync_activities import (
     fetch_gaiia_accounts,
@@ -48,6 +49,15 @@ from src.activities.dunning_activities import (
     record_dunning_event,
     resolve_dunning_run,
 )
+from src.activities.provisioning_activities import (
+    create_account_from_order,
+    create_provisioning_run,
+    activate_via_calix,
+    send_welcome_email,
+    mark_account_active,
+    record_provisioning_stage,
+    resolve_provisioning_run,
+)
 
 # ── Config ──────────────────────────────────────
 TEMPORAL_ADDRESS = os.environ.get("TEMPORAL_ADDRESS", "temporal:7233")
@@ -74,6 +84,7 @@ async def main():
             GaiiaSyncWorkflow,
             BillingCycleWorkflow,
             DunningWorkflow,
+            ProvisioningWorkflow,
         ],
         activities=[
             # Hello world
@@ -104,6 +115,14 @@ async def main():
             cancel_account,
             record_dunning_event,
             resolve_dunning_run,
+            # Provisioning
+            create_account_from_order,
+            create_provisioning_run,
+            activate_via_calix,
+            send_welcome_email,
+            mark_account_active,
+            record_provisioning_stage,
+            resolve_provisioning_run,
         ],
     )
 

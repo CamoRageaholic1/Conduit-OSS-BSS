@@ -1,0 +1,152 @@
+/**
+ * New-order intake routes.
+ *
+ *  POST /api/v1/accounts/order
+ *    Kick off a ProvisioningWorkflow. Body is the full order intake --
+ *    customer + service location + product (later). Returns 202 with the
+ *    workflow handle so the caller can poll status.
+ *
+ * The workflow is per-account (workflow_id = "provisioning-{account_id}")
+ * once the account exists; until the create_account_from_order activity
+ * runs we don't yet know the account id, so we use a temporary order-
+ * scoped workflow_id that gets correlated via the account_number.
+ *
+ * Calix webhook intake (when the real Calix client lands) will live in
+ * webhooks.ts; that webhook will look up the provisioning_run row by
+ * calix_job_id and signal the workflow's calix_activated handler.
+ */
+
+import { FastifyInstance } from "fastify";
+import { Client } from "@temporalio/client";
+
+const TASK_QUEUE = "conduit-main";
+
+interface OrderBody {
+  account_number: string;
+  first_name: string;
+  last_name: string;
+  email?: string;
+  phone?: string;
+  address_line1: string;
+  city: string;
+  state: string;
+  zip: string;
+  country?: string;
+  billing_day?: number;
+  account_type?: "residential" | "small_business" | "enterprise";
+  // For tests: compress the Calix-wait timeout. Defaults to 7 days.
+  calix_timeout_days?: number;
+}
+
+export async function orderRoutes(app: FastifyInstance) {
+  const temporal: Client = (app as any).temporal;
+
+  app.post("/accounts/order", async (request, reply) => {
+    const body = request.body as OrderBody;
+
+    // Minimal validation -- fastify schema validation can come later.
+    const required: (keyof OrderBody)[] = [
+      "account_number",
+      "first_name",
+      "last_name",
+      "address_line1",
+      "city",
+      "state",
+      "zip",
+    ];
+    for (const f of required) {
+      if (!body?.[f]) return reply.badRequest(`Missing required field: ${f}`);
+    }
+
+    // workflow_id keyed by account_number -- deterministic so duplicate
+    // submits are idempotent (Temporal rejects the second start).
+    const workflowId = `provisioning-order-${body.account_number}`;
+
+    try {
+      const handle = await temporal.workflow.start("ProvisioningWorkflow", {
+        taskQueue: TASK_QUEUE,
+        workflowId,
+        args: [
+          {
+            order: {
+              account_number: body.account_number,
+              first_name: body.first_name,
+              last_name: body.last_name,
+              email: body.email,
+              phone: body.phone,
+              address_line1: body.address_line1,
+              city: body.city,
+              state: body.state,
+              zip: body.zip,
+              country: body.country,
+              billing_day: body.billing_day,
+              account_type: body.account_type,
+            },
+            ...(body.calix_timeout_days !== undefined
+              ? { calix_timeout_days: body.calix_timeout_days }
+              : {}),
+          },
+        ],
+      });
+
+      app.log.info(`Started provisioning workflow: ${workflowId}`);
+      return reply.status(202).send({
+        data: {
+          workflow_id: workflowId,
+          run_id: handle.firstExecutionRunId,
+          account_number: body.account_number,
+          status: "started",
+        },
+      });
+    } catch (err: any) {
+      if (err.name === "WorkflowExecutionAlreadyStartedError") {
+        return reply.status(200).send({
+          data: {
+            workflow_id: workflowId,
+            account_number: body.account_number,
+            status: "already_running",
+          },
+        });
+      }
+      throw err;
+    }
+  });
+
+  // Read endpoint for the admin UI to inspect provisioning_run rows.
+  // Same shape as /dunning/runs and /billing/runs.
+  app.get("/provisioning/runs", async (request) => {
+    const db = (app as any).db;
+    const { limit = 50, offset = 0, status, stage } = request.query as any;
+
+    let query = "SELECT * FROM provisioning_run WHERE 1=1";
+    const params: any[] = [];
+    let idx = 1;
+    if (status) {
+      query += ` AND status = $${idx++}`;
+      params.push(status);
+    }
+    if (stage) {
+      query += ` AND current_stage = $${idx++}`;
+      params.push(stage);
+    }
+    query += ` ORDER BY started_at DESC LIMIT $${idx++} OFFSET $${idx++}`;
+    params.push(limit, offset);
+
+    const result = await db.query(query, params);
+    return { data: result.rows, count: result.rowCount };
+  });
+
+  app.get("/provisioning/runs/:id", async (request, reply) => {
+    const db = (app as any).db;
+    const { id } = request.params as any;
+    const result = await db.query(
+      `SELECT p.*, a.account_number, a.status AS account_status
+         FROM provisioning_run p
+         JOIN account a ON p.account_id = a.id
+        WHERE p.id = $1`,
+      [id],
+    );
+    if (result.rowCount === 0) return reply.notFound("Provisioning run not found");
+    return { data: result.rows[0] };
+  });
+}
