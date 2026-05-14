@@ -5,6 +5,11 @@ import { Pool } from "pg";
 import { Connection, Client } from "@temporalio/client";
 import { healthRoutes } from "./routes/health.js";
 import { accountRoutes } from "./routes/accounts.js";
+import { productRoutes } from "./routes/products.js";
+import { subscriptionRoutes } from "./routes/subscriptions.js";
+import { invoiceRoutes } from "./routes/invoices.js";
+import { paymentMethodRoutes } from "./routes/payment-methods.js";
+import { webhookRoutes } from "./routes/webhooks.js";
 
 const PORT = parseInt(process.env.PORT || "3000", 10);
 const DATABASE_URL = process.env.DATABASE_URL!;
@@ -17,11 +22,9 @@ async function main() {
     },
   });
 
-  // Plugins
   await app.register(cors, { origin: true });
   await app.register(sensible);
 
-  // Postgres connection pool
   const pool = new Pool({ connectionString: DATABASE_URL });
 
   try {
@@ -34,7 +37,6 @@ async function main() {
     process.exit(1);
   }
 
-  // Temporal client
   let temporalClient: Client;
   try {
     const connection = await Connection.connect({
@@ -47,15 +49,25 @@ async function main() {
     process.exit(1);
   }
 
-  // Decorate app with shared instances
   app.decorate("db", pool);
   app.decorate("temporal", temporalClient);
 
-  // Routes
   await app.register(healthRoutes);
   await app.register(accountRoutes, { prefix: "/api/v1" });
+  await app.register(productRoutes, { prefix: "/api/v1" });
+  await app.register(subscriptionRoutes, { prefix: "/api/v1" });
+  await app.register(invoiceRoutes, { prefix: "/api/v1" });
+  await app.register(paymentMethodRoutes, { prefix: "/api/v1" });
 
-  // Start
+  // Stripe webhooks need raw body for signature verification,
+  // so they get their own Fastify instance.
+  const webhookApp = Fastify({ logger: app.log });
+  webhookApp.decorate("db", pool);
+  webhookApp.decorate("temporal", temporalClient);
+  await webhookApp.register(webhookRoutes, { prefix: "/webhooks" });
+  await webhookApp.listen({ port: PORT + 1, host: "0.0.0.0" });
+  app.log.info(`Webhook server listening on :${PORT + 1}`);
+
   await app.listen({ port: PORT, host: "0.0.0.0" });
   app.log.info(`Conduit API listening on :${PORT}`);
 }
