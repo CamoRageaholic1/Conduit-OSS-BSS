@@ -86,10 +86,19 @@ export async function chargeInvoice(params: {
 
 export async function refundCharge(
   paymentIntentId: string,
-  amountCents?: number
+  amountCents?: number,
+  idempotencyKey?: string,
 ) {
-  return stripe.refunds.create({
-    payment_intent: paymentIntentId,
-    ...(amountCents ? { amount: amountCents } : {}),
-  });
+  return stripe.refunds.create(
+    {
+      payment_intent: paymentIntentId,
+      ...(amountCents ? { amount: amountCents } : {}),
+    },
+    {
+      // Without an idempotency key, a double-click on the operator UI
+      // would issue two real refunds. The caller derives a deterministic
+      // key (refund-{invoice}-{amount}) so retries are safe.
+      idempotencyKey: idempotencyKey ?? `refund-${paymentIntentId}-${amountCents ?? "full"}`,
+    },
+  );
 }

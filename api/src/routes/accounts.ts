@@ -1,5 +1,10 @@
 import { FastifyInstance } from "fastify";
 
+import {
+  accountLifecycleSchema,
+  issueAccountCreditSchema,
+} from "../schemas.js";
+
 export async function accountRoutes(app: FastifyInstance) {
   const db = (app as any).db;
 
@@ -75,7 +80,7 @@ export async function accountRoutes(app: FastifyInstance) {
   // writes an activity-log row for audit, and (for now) does NOT call
   // out to Calix -- DB state is the source of truth until that lands.
 
-  app.post("/accounts/:id/suspend", async (request, reply) => {
+  app.post("/accounts/:id/suspend", { schema: accountLifecycleSchema }, async (request, reply) => {
     const { id } = request.params as any;
     const { reason } = (request.body ?? {}) as { reason?: string };
 
@@ -107,7 +112,7 @@ export async function accountRoutes(app: FastifyInstance) {
     return { data: result.rows[0] };
   });
 
-  app.post("/accounts/:id/reactivate", async (request, reply) => {
+  app.post("/accounts/:id/reactivate", { schema: accountLifecycleSchema }, async (request, reply) => {
     const { id } = request.params as any;
 
     const result = await db.query(
@@ -143,7 +148,7 @@ export async function accountRoutes(app: FastifyInstance) {
   // chargeback adjustment, or a manual correction. Lands in
   // account_credit table with status='pending'; next billing cycle
   // applies it as a negative line item (FIFO with other credits).
-  app.post("/accounts/:id/credits", async (request, reply) => {
+  app.post("/accounts/:id/credits", { schema: issueAccountCreditSchema }, async (request, reply) => {
     const { id } = request.params as any;
     const { amount_cents, reason = "manual", description } =
       (request.body ?? {}) as {
@@ -186,7 +191,7 @@ export async function accountRoutes(app: FastifyInstance) {
     return { data: result.rows, count: result.rowCount };
   });
 
-  app.post("/accounts/:id/cancel", async (request, reply) => {
+  app.post("/accounts/:id/cancel", { schema: accountLifecycleSchema }, async (request, reply) => {
     const { id } = request.params as any;
     const { reason } = (request.body ?? {}) as { reason?: string };
 

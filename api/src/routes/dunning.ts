@@ -14,6 +14,8 @@
 import { FastifyInstance } from "fastify";
 import { Client, WorkflowNotFoundError } from "@temporalio/client";
 
+import { cancelWorkflowSchema } from "../schemas.js";
+
 export async function dunningRoutes(app: FastifyInstance) {
   const db = (app as any).db;
   const temporal: Client = (app as any).temporal;
@@ -93,7 +95,7 @@ export async function dunningRoutes(app: FastifyInstance) {
   // use Temporal's native terminate(). The dunning_run row stays in
   // 'running' status until a follow-up activity flips it; we
   // optimistically update here so the UI reflects the change immediately.
-  app.post("/dunning/runs/:id/cancel", async (request, reply) => {
+  app.post("/dunning/runs/:id/cancel", { schema: cancelWorkflowSchema }, async (request, reply) => {
     const { id } = request.params as any;
     const { reason } = (request.body ?? {}) as { reason?: string };
 
