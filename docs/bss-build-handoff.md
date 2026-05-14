@@ -1,224 +1,223 @@
 # Conduit — BSS Build Handoff
 
-Context document for building a custom BSS for an ISP. Covers the Gaiia feature inventory, target data model, tech decisions, and implementation roadmap.
+Context document for continuing development of a custom BSS for an ISP. Read this first, then read the referenced files as needed.
+
+**Last updated:** 2026-05-13
 
 ---
 
-## 1. Background
+## 1. What this is
 
-Technical/infrastructure role at an ISP. Building a custom BSS taking inspiration from Gaiia (current OSS/BSS SaaS), but designed from scratch — no code or schema copying.
-
-Tags: AWS, Containers, Node/Python, React, Stripe
+Custom BSS ("Conduit") for an ISP, replacing Gaiia (current SaaS OSS/BSS). Built from scratch — no code or schema copying from Gaiia, only data import (legal access to Snowflake export). Conduit grows module by module while a polling diff pod keeps data in sync during transition. Goal is accelerated cutover, not indefinite parallel operation.
 
 ---
 
-## 2. Constraints
+## 2. Stack
 
-- **Data import is OK.** Legal access to Snowflake export of tenant data from Gaiia. One-time ETL into own BSS is fine.
-- **Schema/code copying is not OK.** Gaiia ToS/MSA prohibits reverse engineering. Own schema designed from operational requirements.
-- **No CPNI / customer PII** retained in Claude conversations. Structural notes only.
-- **Transition model:** Conduit grows module by module. Polling diff pod keeps data in sync during transition. Goal is accelerated cutover to Conduit as primary system of record, not indefinite parallel operation.
-- **No ongoing Snowflake.** One-time bulk load for initial data, then Snowflake is cut to eliminate compute costs. Ongoing sync uses polling diff pod against Gaiia's REST API.
+| Layer | Tech |
+|-------|------|
+| Database | Postgres 16 + PostGIS, single instance, two databases (`conduit` + `temporal`) |
+| API | TypeScript / Fastify (port 3000), separate webhook server on port 3001 |
+| Workers | Python / Temporal SDK |
+| Workflow engine | Temporal (MIT, self-hosted) |
+| Payments | Stripe (PaymentIntents, idempotency keys, webhook-driven) |
+| Frontend | React (not started — Next.js vs Vite+Router TBD) |
+| Infra | Docker Compose locally, AWS ECS/EKS for prod |
+| Monorepo | `api/` (npm), `web/` (npm), `workers/` (pip), `db/` (SQL migrations) |
 
 ---
 
-## 3. Gaiia feature inventory
-
-Structural observations from walking through Gaiia's UI — not data, just architecture patterns worth learning from.
-
-### Top-level information architecture
-
-Dashboard, Accounts, Addresses, Properties, Orders, Inventory, Network, Products, Tickets, Workflows, Workforce, Analytics, Billing
-
-Several of these are both workspace-level browse surfaces and tabs inside an account.
-
-### Account entity
-
-Status is a real state machine, not just a flag:
+## 3. Repo layout
 
 ```
-Lead → Pending-LOA → Pending-LOP → Pending-Cus → Pending-Inst → Pending → Active
+api/
+  src/
+    index.ts                  — Fastify entrypoint, registers all route plugins
+    routes/
+      health.ts               — GET /health
+      accounts.ts             — CRUD accounts
+      products.ts             — CRUD products + categories
+      subscriptions.ts        — CRUD subscriptions
+      invoices.ts             — List, detail, generate, finalize, charge
+      payment-methods.ts      — Stripe payment method management
+      billing.ts              — Billing cycle: trigger, schedule, list/get runs
+      webhooks.ts             — Stripe webhook handler (payment_intent.succeeded/failed, charge.refunded)
+    services/
+      stripe.ts               — Stripe SDK wrapper (chargeInvoice, etc.)
+  Dockerfile
+  package.json
+  tsconfig.json
+
+workers/
+  src/
+    worker.py                 — Temporal worker entrypoint, registers all workflows + activities
+    workflows/
+      hello.py                — Hello world (smoke test)
+      gaiia_sync.py           — Polling diff sync from Gaiia API
+      billing_cycle.py        — BillingCycleWorkflow: daily billing engine
+    activities/
+      greet.py                — Hello world activities
+      gaiia_sync_activities.py — Fetch, diff, upsert for accounts/products/subscriptions
+      billing_activities.py   — 6 billing activities (create_run, find_accounts, generate_invoice, charge, record_result, complete_run)
+  Dockerfile
+  requirements.txt
+
+db/
+  init/
+    00-create-databases.sql   — Creates conduit + temporal databases
+  migrations/
+    001_billing_spine.sql     — Core schema: 18 tables, enums, indexes
+    002_stripe_integration.sql — stripe_customer_id, payment_method, transaction columns
+    003_sync_checkpoint.sql   — sync_checkpoint table for diff pod
+    004_billing_cycle_prep.sql — subscription.quantity, invoice.paid_at, invoice_number_seq, billing_run table
+
+docs/
+  build-plan.md               — Phase-by-phase roadmap with progress markers
+  billing-cycle-workflow.md   — Build log for the billing cycle (what was built, bugs fixed, files changed)
+  bss-build-handoff.md        — THIS FILE
+
+docker-compose.yml            — 5 services: db, temporal, temporal-ui, api, worker
+.env.example                  — STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET
+.github/workflows/ci.yml     — Typecheck + lint (TS), ruff + mypy (Python), Docker build
 ```
 
-- Type enum: Residential, Small Business, Enterprise — different billing rules per type
-- Customers can have multiple accounts (one family: Main House + Guest House). Need `customer ↔ account` one-to-many or relationship table
-- Some accounts link to a Property (MDU/multi-unit support)
-- Detail tabs: Overview, Workflows, Billing, Equipment, Tickets, Work Orders, Documents, Communications, Network
-- Right-side panel: Notes, Contact, Activities (standard CRM pattern)
-- Label/flag system pins compliance reminders to accounts — useful for CPNI flags, VIPs, DNC, payment plans
+---
 
-### Tickets vs Work Orders
+## 4. What's built and working
 
-**Tickets** — Reactive, customer-reported. Similar state machine but different entry points and SLAs.
+### Phase 1 — Foundation ✓
 
-**Work Orders** — Proactive/scheduled (installs, speed changes, construction). Keyed on service address, not just account. Geocoded with map view.
+- Docker Compose stack: Postgres + Temporal + API + Worker all come up with `docker compose up`
+- Schema: 18-table billing spine with enums, import tracking columns, PostGIS
+- Hello-world Temporal workflow validates the split-SDK approach
 
-### Workforce module
+### Phase 2 — Data Pipeline + Billing Core (current)
 
-- Sub-IA: Schedules, Work Orders, Technicians, Teams, Service Planning, Settings
-- Dispatch has live tech GPS tracking on a map (mobile app phones home)
-- Transit states: `En route`, etc.
-- Shift progress: `6.5/10.5h` — planned vs actual hours tracked
+**Done:**
 
-### Technician entity
+- **Products catalog API** — CRUD for products, categories ✓
+- **Subscription management** — create, modify, cancel at service locations ✓
+- **Invoice routes** — list, detail, generate (with invoice_number via sequence), finalize (draft → issued), charge via Stripe ✓
+- **Stripe integration** — customer management, payment method collection, charge with idempotency keys, webhook handler for succeeded/failed/refunded ✓
+- **Payment method management** — tokenized via Stripe, no raw card storage ✓
+- **Gaiia sync workflow** — scaffolded with activities + checkpoint tracking ✓
+- **Billing cycle workflow** ✓ (2026-05-13)
+  - `BillingCycleWorkflow` runs daily, processes accounts by billing_day cohort (1-28)
+  - 6 activities: create_billing_run, find_billable_accounts, generate_invoice, charge_invoice, record_payment_result, complete_billing_run
+  - Idempotent end-to-end: billing_run unique index, invoice dedup by account+period, Stripe idempotency keys
+  - Failure-isolated: each account charged independently
+  - Discount logic: percentage or fixed_amount with max_months tracking
+  - Invoice numbering: INV-YYYYMM-NNNNNN via Postgres sequence
+  - API routes: POST /billing/run (manual trigger), POST /billing/schedule, GET /billing/runs, GET /billing/runs/:id
 
-- Contact info, employment status (FT/PT/Contractor)
-- Languages spoken — for customer matching
-- Work types — tagged skill matrix (Construction Survey, Trouble-Voice, Installation-Data, Battery Install, etc.)
-- Coverage areas — many-to-many geographic zones
-- Base location — single home/depot address, mapped
-- Google Calendar OAuth — tech availability reconciles with personal calendar
-- Shifts are recurring patterns with per-day overrides
+**Not done yet in Phase 2:**
 
-### Products catalog
-
-- Sub-objects as separate entities: Discounts, Fees, Bundles, Settings
-- Categories are a flexible taxonomy — needs `product_category` table, not hardcoded enum
-- Products have geographic coverage scoping
-- Products restricted by account type
-
-### Workflows engine
-
-Most copy-worthy idea from Gaiia. A general-purpose automation engine embedded in the BSS — essentially embedded n8n/Zapier/Temporal. A serious competitive BSS needs a real workflow engine.
-
-- Workflows have: name, tags, trigger type (Manual / Event / Scheduled), execution count, edit history
-- Integration calls: Calix Cloud HTTP requests, service definitions
-- Lifecycle actions: Calix CMS activation/suspension/reactivation/cancellation, VoIP
-- Bulk ops: Remove phone numbers in range
-- Monitoring: Get network monitoring data (5,070+ scheduled runs)
-
-### Other modules
-
-- **Communications:** Unified outbound log (email, invoices, work orders). One `communication` table with type/channel columns.
-- **Network:** Per-account device inventory, IP assignments, technical data.
+- One-time bulk load from Snowflake (manual process, then cut Snowflake)
+- Real Gaiia API client in sync activities (currently scaffolded with TODO placeholders)
+- Integration testing of billing cycle with Docker Compose + test Stripe keys
 
 ---
 
-## 4. Target data model
+## 5. Key design decisions
 
-| Entity | Purpose |
-|--------|--------|
-| `account` | Status state machine, type, links to addresses, contacts, labels |
-| `contact` / `subscriber` | People on an account |
-| `address` / `service_location` | Geocoded service addresses |
-| `property` | Multi-unit container above addresses (MDU) |
-| `product`, `product_category` | What we sell, flexible taxonomy |
-| `bundle`, `discount`, `fee` | Product modifiers as separate entities |
-| `subscription` | Account + product instance at a service_location |
-| `invoice`, `invoice_line` | Billing documents and line items |
-| `payment`, `payment_method`, `transaction` | Payment processing and history (Stripe-backed) |
-| `ticket` | Reactive support (customer-reported) |
-| `work_order` | Scheduled ops (installs, changes) |
-| `technician`, `team`, `shift` | Workforce entities |
-| `coverage_area`, `work_type` | Geographic zones and skill matrix |
-| `equipment` / `device` | CPE, IP assignments |
-| `note`, `activity`, `communication` | CRM and outbound log |
-| `document`, `label` | Attachments and compliance flags |
-| `workflow_definition`, `workflow_run` | If/when customer-facing workflows built on Temporal |
-| `sync_checkpoint` | Tracks polling diff pod state per entity type |
-
-**Required on every imported row:** `source_system='gaiia'`, `source_id`, `imported_at`, `last_synced_at`. Non-negotiable for re-sync, reconciliation, and eventual cutover.
+- **All money is integer cents (BIGINT).** No floats anywhere. Stripe handles decimals.
+- **Idempotency everywhere.** Stripe uses `conduit-invoice-{id}` keys. DB uses `ON CONFLICT (idempotency_key) DO NOTHING`. billing_run has unique index on `(run_date, billing_day) WHERE status != 'failed'`.
+- **Temporal determinism.** Workflows use `workflow.now()`, never `date.today()` or `random()`. All side effects (DB, Stripe) live in activities only.
+- **Webhook handler runs on separate Fastify instance** (PORT+1) because Stripe needs raw body for signature verification, which conflicts with the JSON parser on the main app.
+- **Invoice status enum:** `draft`, `issued`, `paid`, `overdue`, `void`. Not `sent`, not `failed` — those don't exist.
+- **Transaction table** uses `txn_type` (not `type`), `processor_txn_id` (not `reference`), requires `account_id` (NOT NULL), and has `idempotency_key` with unique constraint.
 
 ---
 
-## 5. MVP scope
+## 6. What to build next
 
-**Spine first.** Accounts + Service Locations + Subscriptions, Products catalog, Billing (invoices, payments via Stripe). Those three = a working billing system = irreducible BSS core.
+Priority order — each builds on the last:
 
----
+### 6a. Integration test the billing cycle
 
-## 6. Tech decisions
+- `docker compose up`, run migration 004, create test account with Stripe test customer, trigger billing run via API
+- Verify: invoice created, Stripe charge attempted, transaction recorded, billing_run stats correct
+- Test failure path: use Stripe test card that declines, verify invoice goes to `overdue`
 
-### Database
+### 6b. Dunning workflow (Phase 3)
 
-- **Postgres 16 + PostGIS** for BSS transactional store.
-- **Single Postgres instance**, two databases: `conduit` (business data) + `temporal` (workflow state). Simpler ops, no reason to separate instances.
-- No ongoing Snowflake dependency. One-time bulk load for initial data migration, then cut Snowflake to eliminate compute costs.
+Long-running Temporal workflow triggered when a payment fails. Uses `continueAsNew` for history management.
 
-### Payment processor: Stripe
+```
+Payment fails → dunning starts
+  Day 5: payment reminder email
+  Day 15: formal notice
+  Day 30: suspend service via Calix API
+  Day 60: cancel account
+```
 
-- Already the ISP's payment processor — no new vendor relationship needed.
-- Stripe SDK for customer management, PaymentIntents with idempotency keys, webhook-driven status updates.
-- Payment methods collected via Stripe.js on the frontend, attached to Stripe customers linked to Conduit accounts.
-- All money stored as integer cents (BIGINT) in Conduit — Stripe handles the decimals.
+The webhook handler already has a `TODO: trigger dunning workflow via Temporal signal` placeholder.
 
-### Data sync: Polling diff pod
+### 6c. Proration logic (Phase 3)
 
-- **Initial load:** One-time bulk import from Snowflake share into Conduit Postgres.
-- **Ongoing sync:** Temporal scheduled workflow (every 15 minutes) polls Gaiia's REST API for changes since last sync checkpoint.
-- Diffs against current Conduit state, upserts only deltas.
-- Checkpoint tracking in `sync_checkpoint` table with JSONB details for reconciliation.
-- Idempotent: safe to re-run, keyed on `(source_system, source_id)`.
-- **Goal:** Accelerated cutover. This pod is a transition mechanism, not a permanent architecture.
+Mid-cycle subscription changes need prorated line items in `generate_invoice`. The activity has a `TODO: tax calculation hook (Phase 3)` marker.
 
-### Workflow engine: Temporal (MIT)
+### 6d. Tax calculation hooks (Phase 3)
 
-**Why Temporal:**
+`generate_invoice` activity currently sets `tax_cents = 0`. Need to plug in a tax calculation provider.
 
-- True open source (MIT), no license-change risk
-- Production-grade durable execution (Stripe, Snap, Coinbase, DoorDash)
-- Code-first (TypeScript or Python SDK), workflows survive worker crashes
-- Built-in scheduling replaces cron
-- Signals/queries for external interaction with running workflows
+### 6e. Admin UI (Phase 4)
 
-**Tradeoffs accepted:**
+React frontend: account search, subscription management, invoice history, workflow status dashboard.
 
-- No visual workflow builder (v2+ concern)
-- Heavier ops than n8n (manageable with existing ECS/EKS skills)
+### 6f. Account provisioning workflow (Phase 4)
 
-### Architecture
-
-- **Split stack:** Python workers (Temporal SDK), TypeScript API (Fastify)
-- **Temporal Server** — self-hosted via Helm on EKS, Postgres on RDS
-- **BSS API** — Fastify, owns BSS Postgres, starts workflows via Temporal client. Separate webhook server on PORT+1 for Stripe raw body parsing.
-- **Workers** — Python, separate ECS/EKS services, host workflow + activity code, scale independently
-- Task queues split by concern when load justifies
-- **Monorepo:** npm workspaces (`api/`, `web/`) + `workers/` + `db/`
+Order → create account → assign location → Calix activation → confirm → welcome email. Uses Temporal signals for external confirmation steps.
 
 ---
 
-## 7. First workflows to build
+## 7. Constraints
 
-1. **Gaiia → Postgres polling diff sync** (scheduled, 15-min) — Low-stakes, exercises full Temporal setup, delivers immediate value. ✓ SCAFFOLDED
-2. **Billing cycle** — Generate invoice → charge via Stripe → webhook confirms → record transaction. ✓ API ROUTES BUILT
-3. **Account provisioning** — Order → create account → assign location → Calix activation → confirm → welcome email.
-4. **Dunning** — Long-running: day 5 reminder, day 15 notice, day 30 suspend via Calix, day 60 cancel.
-5. **Work order lifecycle** — Signals from tech mobile app drive state transitions.
+- **No CPNI / customer PII** in conversations. Structural notes only.
+- **No Gaiia code or schema copying.** Own schema designed from operational requirements.
+- **Data import is OK.** Legal access to Snowflake export.
+- **Transition model:** Polling diff pod syncs data during transition. Cut over ASAP.
 
 ---
 
 ## 8. Temporal pitfalls
 
-- **Workflow determinism:** No `Date.now()`, no `Math.random()`, no direct API calls. Use SDK equivalents; push side effects into activities.
+- **Workflow determinism:** No `Date.now()`, no `Math.random()`, no direct API calls in workflows. Use `workflow.now()`, push side effects into activities.
 - **Activity idempotency:** Activities can be retried. Use idempotency keys with Stripe APIs, check-then-act in DB.
-- **Workflow versioning:** Read versioning docs before long-running workflows hit prod. Use `getVersion` / patched APIs.
-- **History size limits:** ~50K events / ~50MB per workflow. Use `continueAsNew` for long-lived workflows.
-- **Don't store business state only in workflows:** "All delinquent accounts" is a DB query, not iterating running dunning workflows. Workflows orchestrate; DB stores.
+- **History size limits:** ~50K events / ~50MB per workflow. Use `continueAsNew` for long-lived workflows (dunning).
+- **Don't store business state only in workflows.** "All delinquent accounts" is a DB query, not iterating running workflows.
 
 ---
 
-## 9. Data migration approach
+## 9. File-specific notes for future changes
 
-- **Phase A — Bulk load (one-time):** Pull from Snowflake share into staging tables, transform to Conduit schema, upsert into real tables. Then cut Snowflake.
-- **Phase B — Polling diff (ongoing during transition):** Temporal workflow polls Gaiia REST API every 15 minutes, fetches records modified since last checkpoint, diffs and upserts.
-- **Phase C — Cutover:** Once Conduit is validated as primary SoR, shut down the polling diff pod. Gaiia decommissioned.
-
-Upserts keyed on `(source_system, source_id)` — idempotent, safe to re-run. Sync checkpoint table tracks last successful sync per entity type with JSONB details.
+| File | Watch out for |
+|------|--------------|
+| `api/src/routes/webhooks.ts` | Must use `txn_type`, `processor_txn_id`, `account_id`, `idempotency_key`. All fixed in commit `64bf6cb`. |
+| `api/src/routes/invoices.ts` | Finalize sets `'issued'` not `'sent'`. Charge failure sets `'overdue'` not `'failed'`. Invoice generation includes `invoice_number` and `balance_cents`. |
+| `workers/src/activities/billing_activities.py` | Uses `psycopg` (async), `httpx` for Stripe (not the TS Stripe SDK). All money in integer cents. |
+| `workers/src/workflows/billing_cycle.py` | Uses `workflow.now().date()` for determinism. Period calculation: billing_day N → prior month's Nth to this month's Nth. |
+| `db/migrations/004_billing_cycle_prep.sql` | billing_run unique index is partial: `WHERE status != 'failed'` so failed runs can be retried. |
 
 ---
 
 ## 10. Progress checklist
 
-- [x] Pick SDK language — split stack (Python workers, TypeScript API)
-- [x] Stand up Temporal locally with `temporal server start-dev`
-- [x] Move to Docker Compose with Postgres-backed Temporal
-- [x] Design the billing-spine schema (18 tables, import tracking columns)
-- [x] Consolidate to single Postgres instance (two databases on one server)
-- [x] Stripe integration — service layer, webhook handler, payment method routes
-- [x] Billing-spine API routes — products, subscriptions, invoices, payment methods
-- [x] Scaffold polling diff pod — Gaiia sync workflow + activities + checkpoint tracking
+- [x] Split SDK approach (Python workers, TypeScript API)
+- [x] Docker Compose with Postgres-backed Temporal
+- [x] Billing-spine schema (18 tables, import tracking columns)
+- [x] Stripe integration (service layer, webhook handler, payment methods)
+- [x] Billing-spine API routes (products, subscriptions, invoices, payment methods)
+- [x] Gaiia sync workflow scaffolded (activities + checkpoint tracking)
+- [x] Billing cycle Temporal workflow (generate → charge → record, idempotent, audited)
+- [x] Billing cycle API routes (trigger, schedule, list/get runs)
+- [x] Bug fixes: webhook SQL, invoice enums, invoice_number, transaction recording
+- [ ] Integration test billing cycle with Docker Compose + test Stripe keys
 - [ ] One-time bulk load from Snowflake share
-- [ ] Implement real Gaiia API client (pending endpoint confirmation)
-- [ ] Deploy Temporal server to EKS via Helm, Postgres on RDS
-- [ ] Build admin UI (React)
-- [ ] Decide on workflow-authoring story for end users (deferred)
+- [ ] Real Gaiia API client (pending endpoint confirmation)
+- [ ] Dunning workflow (Phase 3)
+- [ ] Proration logic (Phase 3)
+- [ ] Tax calculation hooks (Phase 3)
+- [ ] Admin UI — React (Phase 4)
+- [ ] Account provisioning workflow (Phase 4)
+- [ ] Deploy to AWS ECS/EKS (Phase 5)
