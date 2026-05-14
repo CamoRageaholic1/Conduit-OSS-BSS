@@ -1,6 +1,7 @@
-import Fastify from "fastify";
+import Fastify, { FastifyRequest, FastifyReply } from "fastify";
 import cors from "@fastify/cors";
 import sensible from "@fastify/sensible";
+import jwt from "@fastify/jwt";
 import { Pool } from "pg";
 import { Connection, Client } from "@temporalio/client";
 import { healthRoutes } from "./routes/health.js";
@@ -13,10 +14,23 @@ import { webhookRoutes } from "./routes/webhooks.js";
 import { billingRoutes } from "./routes/billing.js";
 import { dunningRoutes } from "./routes/dunning.js";
 import { orderRoutes } from "./routes/orders.js";
+import { authRoutes } from "./routes/auth.js";
 
 const PORT = parseInt(process.env.PORT || "3000", 10);
 const DATABASE_URL = process.env.DATABASE_URL!;
 const TEMPORAL_ADDRESS = process.env.TEMPORAL_ADDRESS || "temporal:7233";
+function requireJwtSecret(): string {
+  const v = process.env.JWT_SECRET;
+  if (!v || v.length < 32) {
+    console.error(
+      "JWT_SECRET env var must be set to a >=32 char random string. " +
+        "Generate one with: openssl rand -hex 32",
+    );
+    process.exit(1);
+  }
+  return v;
+}
+const JWT_SECRET = requireJwtSecret();
 
 async function main() {
   // ── Main API server ─────────────────────────
@@ -28,6 +42,22 @@ async function main() {
 
   await app.register(cors, { origin: true });
   await app.register(sensible);
+  await app.register(jwt, { secret: JWT_SECRET });
+
+  // `authenticate` is the preHandler protected routes attach via
+  //   { onRequest: [app.authenticate] }
+  // It verifies the JWT and decorates request.user with the payload.
+  // Unauthenticated requests get a 401.
+  app.decorate(
+    "authenticate",
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        await request.jwtVerify();
+      } catch {
+        return reply.unauthorized("Missing or invalid token");
+      }
+    },
+  );
 
   // ── Postgres connection pool ─────────────────
   const pool = new Pool({ connectionString: DATABASE_URL });
@@ -61,6 +91,7 @@ async function main() {
 
   // ── Routes ───────────────────────────────────
   await app.register(healthRoutes);
+  await app.register(authRoutes, { prefix: "/api/v1" });
   await app.register(accountRoutes, { prefix: "/api/v1" });
   await app.register(productRoutes, { prefix: "/api/v1" });
   await app.register(subscriptionRoutes, { prefix: "/api/v1" });
