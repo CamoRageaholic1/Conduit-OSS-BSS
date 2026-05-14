@@ -11,6 +11,7 @@ import type {
   Account,
   AccountCredit,
   AccountDetail,
+  ActivityEvent,
   BillingRun,
   DunningRun,
   Invoice,
@@ -84,6 +85,17 @@ export function useAccountDunning(accountId: string | undefined) {
     queryKey: ["dunning", "by-account", accountId],
     queryFn: () =>
       api.get<ListResponse<DunningRun>>(`/dunning/accounts/${accountId}/runs`),
+    enabled: !!accountId,
+  });
+}
+
+export function useAccountActivity(accountId: string | undefined) {
+  return useQuery({
+    queryKey: ["activity", "by-account", accountId],
+    queryFn: () =>
+      api.get<ListResponse<ActivityEvent>>(
+        `/accounts/${accountId}/activity?limit=100`,
+      ),
     enabled: !!accountId,
   });
 }
