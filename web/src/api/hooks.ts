@@ -9,13 +9,16 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import type {
   Account,
+  AccountDetail,
   BillingRun,
   DunningRun,
+  Invoice,
   ItemResponse,
   ListResponse,
   OrderInput,
   OrderResponse,
   ProvisioningRun,
+  SubscriptionListItem,
 } from "./types";
 
 // ── Accounts ───────────────────────────────────────────────────────────
@@ -29,6 +32,45 @@ export function useAccounts(params: { limit?: number; offset?: number } = {}) {
       api.get<ListResponse<Account>>(
         `/accounts?limit=${limit}&offset=${offset}`,
       ),
+  });
+}
+
+export function useAccount(id: string | undefined) {
+  return useQuery({
+    queryKey: ["accounts", id],
+    queryFn: () => api.get<ItemResponse<AccountDetail>>(`/accounts/${id}`),
+    enabled: !!id,
+  });
+}
+
+export function useAccountInvoices(accountId: string | undefined) {
+  return useQuery({
+    queryKey: ["invoices", "by-account", accountId],
+    queryFn: () =>
+      api.get<ListResponse<Invoice>>(
+        `/invoices?account_id=${accountId}&limit=50`,
+      ),
+    enabled: !!accountId,
+  });
+}
+
+export function useAccountSubscriptions(accountId: string | undefined) {
+  return useQuery({
+    queryKey: ["subscriptions", "by-account", accountId],
+    queryFn: () =>
+      api.get<ListResponse<SubscriptionListItem>>(
+        `/subscriptions?account_id=${accountId}&limit=50`,
+      ),
+    enabled: !!accountId,
+  });
+}
+
+export function useAccountDunning(accountId: string | undefined) {
+  return useQuery({
+    queryKey: ["dunning", "by-account", accountId],
+    queryFn: () =>
+      api.get<ListResponse<DunningRun>>(`/dunning/accounts/${accountId}/runs`),
+    enabled: !!accountId,
   });
 }
 
