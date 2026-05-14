@@ -64,13 +64,20 @@ if [ ! -d /var/lib/pgsql/16/data/base ]; then
 fi
 
 # Trust local connections for dev convenience (DEV ONLY).
+# IMPORTANT: pg_hba.conf is evaluated TOP-TO-BOTTOM and the first match wins.
+# Appending trust rules to the bottom doesn't work because the default
+# "local all all peer" line at the top matches first. We rewrite that line
+# in-place AND append the host rules (which don't conflict with anything
+# higher up).
 PG_HBA=/var/lib/pgsql/16/data/pg_hba.conf
 if ! grep -q "# Conduit dev: local trust" "$PG_HBA"; then
     log "Configuring pg_hba.conf for local trust (DEV ONLY)..."
+    # Replace the default 'local all all peer' line with trust.
+    sed -i 's/^local\s\+all\s\+all\s\+peer$/local   all   all                                     trust/' "$PG_HBA"
+    # Append host-side rules (these don't shadow anything important).
     cat >> "$PG_HBA" <<'EOF'
 
 # Conduit dev: local trust (DEV ONLY -- tighten before any non-localhost exposure)
-local   all   all                trust
 host    all   all   127.0.0.1/32 trust
 host    all   all   ::1/128      trust
 EOF
