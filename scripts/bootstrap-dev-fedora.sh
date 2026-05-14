@@ -45,18 +45,22 @@ dnf install -y \
     openssl-devel libffi-devel zlib-devel bzip2-devel readline-devel sqlite-devel \
     htop tmux vim-enhanced jq
 
-# ── PostgreSQL 16 + PostGIS ────────────────────────────────────────────
-# Fedora 43 ships postgresql16-server (16.13) and postgis (3.6) in the
-# default updates repo, so no third-party repo needed.
-log "Installing PostgreSQL 16 + PostGIS..."
-dnf install -y postgresql16-server postgresql16-contrib postgresql16 postgis
+# ── PostgreSQL 16 + PostGIS (via PGDG) ─────────────────────────────────
+# Fedora 43 DOES ship postgresql16-server + postgis in its default repos,
+# but its postgis package is built against the unversioned postgresql
+# (currently 18), so "CREATE EXTENSION postgis;" against the 16 cluster
+# fails with "PostGIS built for PostgreSQL 18.0 cannot be loaded in 16."
+# The PGDG repo ships postgis34_16 (built for 16 specifically), so we use
+# that. Same approach as the AL2023 script.
+log "Installing PostgreSQL 16 + PostGIS via PGDG..."
+dnf install -y https://download.postgresql.org/pub/repos/yum/reporpms/F-43-x86_64/pgdg-fedora-repo-latest.noarch.rpm
+dnf install -y postgresql16 postgresql16-server postgresql16-contrib postgis34_16
 
-# Initialize the cluster only if it hasn't been already.
-# Fedora's versioned packages put data in /var/lib/pgsql/16/data and
-# ship a setup helper named postgresql-16-setup.
+# Initialize the cluster only if it hasn't been already. PGDG packaging
+# uses /usr/pgsql-16/bin/postgresql-16-setup and /var/lib/pgsql/16/data.
 if [ ! -d /var/lib/pgsql/16/data/base ]; then
     log "Initializing Postgres 16 cluster..."
-    /usr/bin/postgresql-16-setup initdb
+    /usr/pgsql-16/bin/postgresql-16-setup initdb
 fi
 
 # Trust local connections for dev convenience (DEV ONLY).
@@ -153,7 +157,7 @@ Bootstrap complete. Versions installed:
   npm        $(npm --version)
   python3.12 $(python3.12 --version | awk '{print $2}')
   postgres   $(/usr/bin/psql --version | awk '{print $3}')   (running on :5432)
-  postgis    $(sudo -u postgres psql -d conduit -tAc "SELECT postgis_full_version();" 2>/dev/null | head -1 | awk '{print $2}' || echo "(query failed)")
+  postgis    $(sudo -u postgres psql -d conduit -tAc "SELECT extversion FROM pg_extension WHERE extname='postgis';" 2>/dev/null || echo "(not loaded)")
   temporal   $(temporal --version 2>&1 | awk '{print $NF}')
   gh         $(gh --version | head -1 | awk '{print $3}')
   stripe     $(stripe --version 2>&1 | head -1 | awk '{print $2}')
