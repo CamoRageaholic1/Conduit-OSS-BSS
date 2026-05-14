@@ -115,3 +115,24 @@ export function useWorkflowRuns<K extends WorkflowKind>(
     refetchInterval: 5_000,
   });
 }
+
+export function useWorkflowRun<K extends WorkflowKind>(
+  kind: K,
+  id: string | undefined,
+) {
+  return useQuery({
+    queryKey: ["workflow-runs", kind, id],
+    queryFn: () =>
+      api.get<ItemResponse<WorkflowRunListMap[K]>>(`/${kind}/runs/${id}`),
+    enabled: !!id,
+    refetchInterval: 5_000,
+  });
+}
+
+export function useInvoice(id: string | undefined) {
+  return useQuery({
+    queryKey: ["invoices", id],
+    queryFn: () => api.get<ItemResponse<Invoice>>(`/invoices/${id}`),
+    enabled: !!id,
+  });
+}

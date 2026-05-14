@@ -59,8 +59,12 @@ function BillingRunsTable() {
       </thead>
       <tbody>
         {rows.length === 0 ? <Empty cols={7} kind="billing" /> : rows.map((r: BillingRun) => (
-          <tr key={r.id}>
-            <td>{r.run_date}</td>
+          <tr key={r.id} className="row-link">
+            <td>
+              <NavLink to={`/workflows/billing/${r.id}`} className="row-link-anchor">
+                {r.run_date}
+              </NavLink>
+            </td>
             <td>{r.billing_day}</td>
             <td><span className={`badge badge-${r.status}`}>{r.status}</span></td>
             <td>{r.accounts_billed}</td>
@@ -94,8 +98,12 @@ function DunningRunsTable() {
       </thead>
       <tbody>
         {rows.length === 0 ? <Empty cols={6} kind="dunning" /> : rows.map((r: DunningRun) => (
-          <tr key={r.id}>
-            <td className="mono small">{r.invoice_id.slice(0, 8)}</td>
+          <tr key={r.id} className="row-link">
+            <td>
+              <NavLink to={`/workflows/dunning/${r.id}`} className="row-link-anchor mono small">
+                {r.invoice_id.slice(0, 8)}
+              </NavLink>
+            </td>
             <td><span className={`badge badge-${r.status}`}>{r.status}</span></td>
             <td>{r.current_stage}</td>
             <td>{r.resolution ?? "—"}</td>
@@ -128,8 +136,12 @@ function ProvisioningRunsTable() {
       </thead>
       <tbody>
         {rows.length === 0 ? <Empty cols={6} kind="provisioning" /> : rows.map((r: ProvisioningRun) => (
-          <tr key={r.id}>
-            <td className="mono small">{r.account_id.slice(0, 8)}</td>
+          <tr key={r.id} className="row-link">
+            <td>
+              <NavLink to={`/workflows/provisioning/${r.id}`} className="row-link-anchor mono small">
+                {r.account_id.slice(0, 8)}
+              </NavLink>
+            </td>
             <td><span className={`badge badge-${r.status}`}>{r.status}</span></td>
             <td>{r.current_stage}</td>
             <td className="mono small">{r.calix_job_id ?? "—"}</td>
