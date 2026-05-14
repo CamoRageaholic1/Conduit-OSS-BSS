@@ -106,5 +106,70 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t conduit-api:ci ./api
-      - run: docker build -t conduit-worker:ci ./workers
+      # Build context is the repo root, not the workspace subdir, because
+      # both Dockerfiles need access to the root package-lock.json (api)
+      # or repo-relative paths (workers). -f selects the right Dockerfile.
+      - run: docker build -t conduit-api:ci -f api/Dockerfile .
+      - run: docker build -t conduit-worker:ci -f workers/Dockerfile .
+
+  # ─────────────────────────────────────────────────────────────────────
+  # ECR push -- production image publication. DISABLED until AWS is set up.
+  # ─────────────────────────────────────────────────────────────────────
+  #
+  # When you're ready to push images to AWS ECR:
+  #
+  # 1. Create two ECR repos in your target account/region:
+  #      aws ecr create-repository --repository-name conduit-api
+  #      aws ecr create-repository --repository-name conduit-worker
+  #
+  # 2. Set up GitHub Actions -> AWS OIDC role (no long-lived keys):
+  #      https://docs.github.com/en/actions/deployment/security-hardening-your-deployments/about-security-hardening-with-openid-connect
+  #    The trust policy should allow this repo's main branch, and the
+  #    role's IAM policy needs ecr:GetAuthorizationToken plus
+  #    ecr:BatchCheckLayerAvailability / PutImage / etc. on the two repos.
+  #
+  # 3. Add these repo secrets / vars on GitHub:
+  #      vars.AWS_REGION              e.g. us-east-1
+  #      vars.AWS_ACCOUNT_ID          12-digit account id
+  #      vars.ECR_DEPLOY_ROLE         arn:aws:iam::.../GitHubActionsECRPush
+  #
+  # 4. Uncomment the job below.
+  #
+  # ecr-push:
+  #   name: ECR — Push Images
+  #   runs-on: ubuntu-latest
+  #   needs: [api-check, web-check, worker-check, worker-test, docker-build]
+  #   if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+  #   permissions:
+  #     id-token: write       # required for OIDC role assumption
+  #     contents: read
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - name: Configure AWS credentials
+  #       uses: aws-actions/configure-aws-credentials@v4
+  #       with:
+  #         role-to-assume: ${{ vars.ECR_DEPLOY_ROLE }}
+  #         aws-region: ${{ vars.AWS_REGION }}
+  #     - name: Login to ECR
+  #       id: ecr-login
+  #       uses: aws-actions/amazon-ecr-login@v2
+  #     - name: Build + push api
+  #       env:
+  #         REGISTRY: ${{ steps.ecr-login.outputs.registry }}
+  #         SHA: ${{ github.sha }}
+  #       run: |
+  #         docker build -t "$REGISTRY/conduit-api:${SHA:0:7}" \
+  #                      -t "$REGISTRY/conduit-api:latest" \
+  #                      -f api/Dockerfile .
+  #         docker push "$REGISTRY/conduit-api:${SHA:0:7}"
+  #         docker push "$REGISTRY/conduit-api:latest"
+  #     - name: Build + push worker
+  #       env:
+  #         REGISTRY: ${{ steps.ecr-login.outputs.registry }}
+  #         SHA: ${{ github.sha }}
+  #       run: |
+  #         docker build -t "$REGISTRY/conduit-worker:${SHA:0:7}" \
+  #                      -t "$REGISTRY/conduit-worker:latest" \
+  #                      -f workers/Dockerfile .
+  #         docker push "$REGISTRY/conduit-worker:${SHA:0:7}"
+  #         docker push "$REGISTRY/conduit-worker:latest"
