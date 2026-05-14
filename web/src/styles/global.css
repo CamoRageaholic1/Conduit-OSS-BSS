@@ -306,6 +306,28 @@ button.small-btn:disabled { opacity: 0.5; cursor: not-allowed; }
   margin: 0.75rem 0;
 }
 
+.inline-form {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.75rem 0;
+  flex-wrap: wrap;
+}
+
+.inline-form input, .inline-form select {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  padding: 0.4rem 0.6rem;
+  font: inherit;
+}
+
+.actions-cell {
+  display: flex;
+  gap: 0.4rem;
+}
+
 /* ── account detail ───────────────────────────────────────────────── */
 
 .page-header {

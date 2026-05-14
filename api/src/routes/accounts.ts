@@ -138,6 +138,54 @@ export async function accountRoutes(app: FastifyInstance) {
     return { data: result.rows[0] };
   });
 
+  // ── Manual account credit ────────────────────
+  // Operator-issued credit -- "sorry for the outage" goodwill, or a
+  // chargeback adjustment, or a manual correction. Lands in
+  // account_credit table with status='pending'; next billing cycle
+  // applies it as a negative line item (FIFO with other credits).
+  app.post("/accounts/:id/credits", async (request, reply) => {
+    const { id } = request.params as any;
+    const { amount_cents, reason = "manual", description } =
+      (request.body ?? {}) as {
+        amount_cents?: number;
+        reason?: string;
+        description?: string;
+      };
+
+    if (!amount_cents || amount_cents <= 0) {
+      return reply.badRequest("amount_cents is required and must be > 0");
+    }
+
+    const acct = await db.query("SELECT id FROM account WHERE id = $1", [id]);
+    if (acct.rowCount === 0) return reply.notFound("Account not found");
+
+    const result = await db.query(
+      `INSERT INTO account_credit
+           (account_id, amount_cents, reason, description, status)
+       VALUES ($1, $2, $3, $4, 'pending')
+       RETURNING *`,
+      [id, amount_cents, reason, description ?? "Manual operator credit"],
+    );
+    await db.query(
+      `INSERT INTO activity
+           (account_id, actor, action, entity_type, entity_id, details)
+       VALUES ($1, 'operator', 'issue_credit', 'account_credit', $2, $3)`,
+      [id, result.rows[0].id, JSON.stringify({ amount_cents, reason })],
+    );
+    return reply.status(201).send({ data: result.rows[0] });
+  });
+
+  app.get("/accounts/:id/credits", async (request) => {
+    const { id } = request.params as any;
+    const result = await db.query(
+      `SELECT * FROM account_credit
+        WHERE account_id = $1
+        ORDER BY created_at DESC`,
+      [id],
+    );
+    return { data: result.rows, count: result.rowCount };
+  });
+
   app.post("/accounts/:id/cancel", async (request, reply) => {
     const { id } = request.params as any;
     const { reason } = (request.body ?? {}) as { reason?: string };

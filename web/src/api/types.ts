@@ -150,6 +150,29 @@ export interface Invoice {
   created_at: string;
 }
 
+// Account credits (operator-issued + proration-issued)
+export interface AccountCredit {
+  id: string;
+  account_id: string;
+  amount_cents: number;
+  reason: string;
+  description: string | null;
+  status: "pending" | "applied" | "void";
+  applied_to_invoice_id: string | null;
+  applied_at: string | null;
+  source_subscription_id: string | null;
+  created_at: string;
+}
+
+// Payment methods (Stripe-side, returned by GET /accounts/:id/payment-methods)
+export interface PaymentMethod {
+  id: string;
+  brand: string | undefined;
+  last4: string | undefined;
+  exp_month: number | undefined;
+  exp_year: number | undefined;
+}
+
 // Subscriptions returned by GET /subscriptions?account_id=
 export interface SubscriptionListItem {
   id: string;

@@ -9,6 +9,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import type {
   Account,
+  AccountCredit,
   AccountDetail,
   BillingRun,
   DunningRun,
@@ -17,6 +18,7 @@ import type {
   ListResponse,
   OrderInput,
   OrderResponse,
+  PaymentMethod,
   ProvisioningRun,
   SubscriptionListItem,
 } from "./types";
@@ -25,6 +27,12 @@ type AccountActionResponse = ItemResponse<Account>;
 type InvoiceMarkPaidBody = {
   method?: "check" | "cash" | "ach" | "wire" | "manual";
   reference?: string;
+};
+type RefundBody = { amount_cents?: number; reason?: string };
+type IssueCreditBody = {
+  amount_cents: number;
+  reason?: string;
+  description?: string;
 };
 
 // ── Accounts ───────────────────────────────────────────────────────────
@@ -142,6 +150,147 @@ export function useMarkInvoicePaid() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["invoices"] });
       qc.invalidateQueries({ queryKey: ["dunning"] });
+    },
+  });
+}
+
+export function useRefundInvoice() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      invoiceId,
+      body,
+    }: {
+      invoiceId: string;
+      body?: RefundBody;
+    }) =>
+      api.post<{
+        data: {
+          invoice_id: string;
+          refund_id: string;
+          amount_cents: number;
+          status: string;
+        };
+      }>(`/invoices/${invoiceId}/refund`, body ?? {}),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["invoices"] });
+    },
+  });
+}
+
+// ── Account credits ────────────────────────────────────────────────────
+
+export function useAccountCredits(accountId: string | undefined) {
+  return useQuery({
+    queryKey: ["account-credits", accountId],
+    queryFn: () =>
+      api.get<ListResponse<AccountCredit>>(`/accounts/${accountId}/credits`),
+    enabled: !!accountId,
+  });
+}
+
+export function useIssueAccountCredit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      accountId,
+      body,
+    }: {
+      accountId: string;
+      body: IssueCreditBody;
+    }) => api.post<ItemResponse<AccountCredit>>(`/accounts/${accountId}/credits`, body),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["account-credits", vars.accountId] });
+    },
+  });
+}
+
+// ── Payment methods (Stripe-managed) ───────────────────────────────────
+
+export function useAccountPaymentMethods(accountId: string | undefined) {
+  return useQuery({
+    queryKey: ["payment-methods", accountId],
+    queryFn: () =>
+      api.get<ListResponse<PaymentMethod>>(
+        `/accounts/${accountId}/payment-methods`,
+      ),
+    enabled: !!accountId,
+  });
+}
+
+export function useAttachPaymentMethod() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      accountId,
+      paymentMethodId,
+    }: {
+      accountId: string;
+      paymentMethodId: string;
+    }) =>
+      api.post<{ data: { id: string } }>(
+        `/accounts/${accountId}/payment-methods`,
+        { payment_method_id: paymentMethodId },
+      ),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["payment-methods", vars.accountId] });
+    },
+  });
+}
+
+// ── Subscriptions ──────────────────────────────────────────────────────
+
+export function useCancelSubscription() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      subscriptionId,
+    }: {
+      subscriptionId: string;
+      accountId: string;
+    }) =>
+      api.post<{ data: SubscriptionListItem }>(
+        `/subscriptions/${subscriptionId}/cancel`,
+        {},
+      ),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({
+        queryKey: ["subscriptions", "by-account", vars.accountId],
+      });
+      qc.invalidateQueries({ queryKey: ["account-credits", vars.accountId] });
+      qc.invalidateQueries({ queryKey: ["accounts", vars.accountId] });
+    },
+  });
+}
+
+// ── Workflow cancellation ──────────────────────────────────────────────
+
+export function useCancelDunning() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ runId, reason }: { runId: string; reason?: string }) =>
+      api.post<{ data: { id: string; status: string; resolution: string } }>(
+        `/dunning/runs/${runId}/cancel`,
+        { reason },
+      ),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["workflow-runs", "dunning"] });
+      qc.invalidateQueries({ queryKey: ["dunning"] });
+    },
+  });
+}
+
+export function useCancelProvisioning() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ runId, reason }: { runId: string; reason?: string }) =>
+      api.post<{ data: { id: string; status: string } }>(
+        `/provisioning/runs/${runId}/cancel`,
+        { reason },
+      ),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["workflow-runs", "provisioning"] });
+      qc.invalidateQueries({ queryKey: ["provisioning"] });
     },
   });
 }
