@@ -102,6 +102,8 @@ async def create_billing_run(billing_day: int, workflow_id: str) -> str:
             )
             row = await cur.fetchone()
             await conn.commit()
+            if row is None:
+                raise RuntimeError("INSERT ... RETURNING id produced no row")
             run_id = str(row[0])
             logger.info(f"Created billing run {run_id} for {today} day={billing_day}")
             return run_id
@@ -199,7 +201,10 @@ async def generate_invoice(params: dict) -> dict | None:
 
             # Generate invoice number: INV-YYYYMM-NNNNNN
             await cur.execute("SELECT nextval('invoice_number_seq')")
-            seq_val = (await cur.fetchone())[0]
+            seq_row = await cur.fetchone()
+            if seq_row is None:
+                raise RuntimeError("nextval returned no row")
+            seq_val = seq_row[0]
             today = date.today()
             invoice_number = f"INV-{today.strftime('%Y%m')}-{seq_val:06d}"
 
@@ -322,7 +327,10 @@ async def generate_invoice(params: dict) -> dict | None:
                 (account_id, invoice_number, period_start, period_end,
                  period_end, subtotal_cents, tax_cents, total_cents, total_cents),
             )
-            invoice_id = str((await cur.fetchone())[0])
+            invoice_row = await cur.fetchone()
+            if invoice_row is None:
+                raise RuntimeError("INSERT invoice ... RETURNING id produced no row")
+            invoice_id = str(invoice_row[0])
 
             # Insert line items
             for idx, item in enumerate(line_items):

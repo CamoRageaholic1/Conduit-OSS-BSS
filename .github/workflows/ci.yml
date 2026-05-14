@@ -16,7 +16,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: package-lock.json
+          # Glob form -- the bare-path form fails to resolve in setup-node@v4
+          # with "Some specified paths were not resolved" even when the file
+          # exists at the workspace root. The glob always matches correctly.
+          cache-dependency-path: '**/package-lock.json'
       - run: npm ci
       - run: npm run typecheck --workspace=api
       - run: npm run lint --workspace=api
@@ -33,7 +36,9 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
-      - run: pip install ruff mypy
+      # Pinned so a future ruff/mypy release with new default rules doesn't
+      # silently fail CI on unchanged code. Bump these intentionally.
+      - run: pip install 'ruff==0.15.12' 'mypy==2.1.0'
       - run: ruff check src/
       - run: mypy src/ --ignore-missing-imports
 
