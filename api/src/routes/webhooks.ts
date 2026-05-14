@@ -47,18 +47,30 @@ export async function webhookRoutes(app: FastifyInstance) {
         const pi = event.data.object;
         const invoiceId = pi.metadata?.conduit_invoice_id;
         if (invoiceId) {
+          // Get account_id from the invoice (needed for transaction FK)
+          const inv = await db.query(
+            "SELECT account_id FROM invoice WHERE id = $1",
+            [invoiceId]
+          );
+          const accountId = inv.rows[0]?.account_id;
+
           await db.query(
-            `UPDATE invoice SET status = 'paid', paid_at = NOW(), updated_at = NOW()
+            `UPDATE invoice SET status = 'paid', paid_at = NOW(),
+                    balance_cents = 0, updated_at = NOW()
              WHERE id = $1 AND status != 'paid'`,
             [invoiceId]
           );
           // Record the transaction
-          await db.query(
-            `INSERT INTO transaction (invoice_id, amount_cents, type, reference, status)
-             VALUES ($1, $2, 'payment', $3, 'completed')
-             ON CONFLICT DO NOTHING`,
-            [invoiceId, pi.amount, pi.id]
-          );
+          if (accountId) {
+            await db.query(
+              `INSERT INTO transaction
+                 (account_id, invoice_id, amount_cents, txn_type,
+                  processor, processor_txn_id, idempotency_key, status)
+               VALUES ($1, $2, $3, 'payment', 'stripe', $4, $5, 'completed')
+               ON CONFLICT (idempotency_key) DO NOTHING`,
+              [accountId, invoiceId, pi.amount, pi.id, `stripe-webhook-${pi.id}`]
+            );
+          }
           app.log.info(`Invoice ${invoiceId} marked paid via ${pi.id}`);
         }
         break;
@@ -68,18 +80,30 @@ export async function webhookRoutes(app: FastifyInstance) {
         const pi = event.data.object;
         const invoiceId = pi.metadata?.conduit_invoice_id;
         if (invoiceId) {
+          const inv = await db.query(
+            "SELECT account_id FROM invoice WHERE id = $1",
+            [invoiceId]
+          );
+          const accountId = inv.rows[0]?.account_id;
+
           await db.query(
-            `UPDATE invoice SET status = 'failed', updated_at = NOW()
-             WHERE id = $1`,
+            `UPDATE invoice SET status = 'overdue', updated_at = NOW()
+             WHERE id = $1 AND status NOT IN ('paid', 'void')`,
             [invoiceId]
           );
           // Record failed attempt
-          await db.query(
-            `INSERT INTO transaction (invoice_id, amount_cents, type, reference, status)
-             VALUES ($1, $2, 'payment', $3, 'failed')
-             ON CONFLICT DO NOTHING`,
-            [invoiceId, pi.amount, pi.id]
-          );
+          if (accountId) {
+            await db.query(
+              `INSERT INTO transaction
+                 (account_id, invoice_id, amount_cents, txn_type,
+                  processor, processor_txn_id, idempotency_key, status,
+                  failure_reason)
+               VALUES ($1, $2, $3, 'payment', 'stripe', $4, $5, 'failed', $6)
+               ON CONFLICT (idempotency_key) DO NOTHING`,
+              [accountId, invoiceId, pi.amount, pi.id,
+               `stripe-webhook-${pi.id}`, pi.last_payment_error?.message]
+            );
+          }
           app.log.warn(`Payment failed for invoice ${invoiceId}: ${pi.last_payment_error?.message}`);
 
           // TODO: trigger dunning workflow via Temporal signal
@@ -89,14 +113,28 @@ export async function webhookRoutes(app: FastifyInstance) {
 
       case "charge.refunded": {
         const charge = event.data.object;
-        const pi = charge.payment_intent as string;
-        if (pi) {
-          await db.query(
-            `INSERT INTO transaction (amount_cents, type, reference, status)
-             VALUES ($1, 'refund', $2, 'completed')
-             ON CONFLICT DO NOTHING`,
-            [charge.amount_refunded, charge.id]
+        const piId = charge.payment_intent as string;
+        if (piId) {
+          // Look up account from the original payment's invoice
+          const txn = await db.query(
+            `SELECT account_id, invoice_id FROM transaction
+             WHERE processor_txn_id = $1 AND txn_type = 'payment' LIMIT 1`,
+            [piId]
           );
+          const accountId = txn.rows[0]?.account_id;
+          const invoiceId = txn.rows[0]?.invoice_id;
+
+          if (accountId) {
+            await db.query(
+              `INSERT INTO transaction
+                 (account_id, invoice_id, amount_cents, txn_type,
+                  processor, processor_txn_id, idempotency_key, status)
+               VALUES ($1, $2, $3, 'refund', 'stripe', $4, $5, 'completed')
+               ON CONFLICT (idempotency_key) DO NOTHING`,
+              [accountId, invoiceId, charge.amount_refunded, charge.id,
+               `stripe-refund-${charge.id}`]
+            );
+          }
           app.log.info(`Refund recorded for charge ${charge.id}`);
         }
         break;

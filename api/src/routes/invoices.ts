@@ -88,13 +88,20 @@ export async function invoiceRoutes(app: FastifyInstance) {
         subtotalCents += sub.price_cents * sub.quantity;
       }
 
+      // Generate invoice number
+      const seqResult = await client.query("SELECT nextval('invoice_number_seq')");
+      const seqVal = seqResult.rows[0].nextval;
+      const now = new Date();
+      const invoiceNumber = `INV-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}-${String(seqVal).padStart(6, '0')}`;
+
       // Create invoice
       const inv = await client.query(
-        `INSERT INTO invoice (account_id, subtotal_cents, tax_cents, total_cents,
-                              period_start, period_end, due_date, status)
-         VALUES ($1, $2, 0, $2, $3, $4, $4::date + interval '30 days', 'draft')
+        `INSERT INTO invoice (account_id, invoice_number, subtotal_cents, tax_cents,
+                              total_cents, balance_cents, period_start, period_end,
+                              due_date, status)
+         VALUES ($1, $2, $3, 0, $3, $3, $4, $5, $5::date + interval '30 days', 'draft')
          RETURNING *`,
-        [account_id, subtotalCents, period_start, period_end]
+        [account_id, invoiceNumber, subtotalCents, period_start, period_end]
       );
 
       const invoiceId = inv.rows[0].id;
@@ -147,7 +154,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     const { id } = request.params as any;
 
     const result = await db.query(
-      `UPDATE invoice SET status = 'sent', issued_at = NOW(), updated_at = NOW()
+      `UPDATE invoice SET status = 'issued', issued_at = NOW(), updated_at = NOW()
        WHERE id = $1 AND status = 'draft'
        RETURNING *`,
       [id]
@@ -196,16 +203,29 @@ export async function invoiceRoutes(app: FastifyInstance) {
 
       // If we get here, payment succeeded (confirm: true)
       await db.query(
-        `UPDATE invoice SET status = 'paid', paid_at = NOW(), updated_at = NOW()
+        `UPDATE invoice SET status = 'paid', paid_at = NOW(),
+                balance_cents = 0, updated_at = NOW()
          WHERE id = $1`,
         [id]
+      );
+
+      // Record transaction
+      await db.query(
+        `INSERT INTO transaction
+           (account_id, invoice_id, amount_cents, txn_type,
+            processor, processor_txn_id, idempotency_key, status)
+         VALUES ($1, $2, $3, 'payment', 'stripe', $4, $5, 'completed')
+         ON CONFLICT (idempotency_key) DO NOTHING`,
+        [invoice.account_id, id, invoice.total_cents, pi.id,
+         `conduit-invoice-${id}`]
       );
 
       return { data: { invoice_id: id, payment_intent: pi.id, status: "paid" } };
     } catch (err: any) {
       // Stripe error — payment failed
       await db.query(
-        `UPDATE invoice SET status = 'failed', updated_at = NOW() WHERE id = $1`,
+        `UPDATE invoice SET status = 'overdue', updated_at = NOW()
+         WHERE id = $1 AND status NOT IN ('paid', 'void')`,
         [id]
       );
       return reply.status(402).send({
