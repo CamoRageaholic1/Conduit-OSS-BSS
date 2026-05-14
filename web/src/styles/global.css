@@ -68,6 +68,42 @@ code, .mono { font-family: "SF Mono", Menlo, Monaco, Consolas, monospace; }
   gap: 0.25rem;
 }
 
+.app-user {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.login-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+}
+
+.login-card {
+  width: 360px;
+  max-width: 92vw;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.login-card h1 {
+  margin: 0;
+}
+
+/* Role badges for the header user chip */
+.badge-admin     { background: rgba(56, 189, 248, 0.15); color: var(--accent); }
+.badge-operator  { background: rgba(245, 158, 11, 0.15); color: var(--warn); }
+.badge-read_only { background: var(--panel-2); color: var(--muted); }
+
 .app-main {
   padding: 1.5rem 2rem;
   max-width: 1200px;
