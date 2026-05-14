@@ -152,6 +152,17 @@ export interface Invoice {
   created_at: string;
 }
 
+// Activity log entries
+export interface ActivityEvent {
+  id: string;
+  actor: string;
+  action: string;
+  entity_type: string;
+  entity_id: string | null;
+  details: Record<string, unknown> | null;
+  created_at: string;
+}
+
 // Account credits (operator-issued + proration-issued)
 export interface AccountCredit {
   id: string;

@@ -2,6 +2,7 @@ import { Link, useParams } from "react-router-dom";
 
 import {
   useAccount,
+  useAccountActivity,
   useAccountCredits,
   useAccountDunning,
   useAccountInvoices,
@@ -20,6 +21,7 @@ import {
 import { useState } from "react";
 import type {
   AccountCredit,
+  ActivityEvent,
   DunningRun,
   Invoice,
   PaymentMethod,
@@ -36,6 +38,7 @@ export function AccountDetail() {
   const provisioning = useAccountProvisioning(id);
   const credits = useAccountCredits(id);
   const paymentMethods = useAccountPaymentMethods(id);
+  const activity = useAccountActivity(id);
   const markPaid = useMarkInvoicePaid();
   const refund = useRefundInvoice();
   const cancelSub = useCancelSubscription();
@@ -143,7 +146,57 @@ export function AccountDetail() {
         loading={dunning.isLoading}
         error={dunning.error}
       />
+
+      <h2>Activity log</h2>
+      <ActivityTable
+        rows={activity.data?.data}
+        loading={activity.isLoading}
+        error={activity.error}
+      />
     </div>
+  );
+}
+
+function ActivityTable({
+  rows,
+  loading,
+  error,
+}: {
+  rows: ActivityEvent[] | undefined;
+  loading: boolean;
+  error: unknown;
+}) {
+  if (loading) return <div>Loading…</div>;
+  if (error) return <ErrorBox error={error} />;
+  if (!rows || rows.length === 0) return <p className="muted">No recorded activity.</p>;
+  return (
+    <table className="data-table">
+      <thead>
+        <tr>
+          <th>When</th>
+          <th>Actor</th>
+          <th>Action</th>
+          <th>Entity</th>
+          <th>Details</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((a) => (
+          <tr key={a.id}>
+            <td className="small">{formatDate(a.created_at)}</td>
+            <td className="small">{a.actor}</td>
+            <td><code>{a.action}</code></td>
+            <td className="small">
+              {a.entity_type}
+              {a.entity_id ? ` / ${a.entity_id.slice(0, 8)}` : ""}
+            </td>
+            <td className="mono small">
+              {a.details ? JSON.stringify(a.details) : "—"}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 

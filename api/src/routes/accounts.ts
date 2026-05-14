@@ -186,6 +186,22 @@ export async function accountRoutes(app: FastifyInstance) {
     return reply.status(201).send({ data: result.rows[0] });
   });
 
+  // Account activity log -- everything an operator did to this account,
+  // newest first. Used by AccountDetail to show the audit timeline.
+  app.get("/accounts/:id/activity", { onRequest: [authenticate] }, async (request) => {
+    const { id } = request.params as any;
+    const { limit = 100, offset = 0 } = request.query as any;
+    const result = await db.query(
+      `SELECT id, actor, action, entity_type, entity_id, details, created_at
+         FROM activity
+        WHERE account_id = $1
+        ORDER BY created_at DESC
+        LIMIT $2 OFFSET $3`,
+      [id, limit, offset],
+    );
+    return { data: result.rows, count: result.rowCount };
+  });
+
   app.get("/accounts/:id/credits", { onRequest: [authenticate] }, async (request) => {
     const { id } = request.params as any;
     const result = await db.query(
