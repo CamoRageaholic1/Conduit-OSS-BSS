@@ -5,6 +5,8 @@
 // file goes away. For now, keep these in sync with api/src/routes/*.ts
 // manually.
 
+export type Role = "admin" | "operator" | "read_only";
+
 export interface ListResponse<T> {
   data: T[];
   count: number;

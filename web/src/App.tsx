@@ -1,9 +1,11 @@
 import { Routes, Route, Navigate } from "react-router-dom";
 
+import { RequireAuth } from "./auth/RequireAuth";
 import { Layout } from "./components/Layout";
 import { Dashboard } from "./routes/Dashboard";
 import { AccountsList } from "./routes/AccountsList";
 import { AccountDetail } from "./routes/AccountDetail";
+import { Login } from "./routes/Login";
 import { NewOrder } from "./routes/NewOrder";
 import { WorkflowRuns } from "./routes/WorkflowRuns";
 import { WorkflowDetail } from "./routes/WorkflowDetail";
@@ -11,7 +13,14 @@ import { WorkflowDetail } from "./routes/WorkflowDetail";
 export function App() {
   return (
     <Routes>
-      <Route element={<Layout />}>
+      <Route path="/login" element={<Login />} />
+      <Route
+        element={
+          <RequireAuth>
+            <Layout />
+          </RequireAuth>
+        }
+      >
         <Route index element={<Dashboard />} />
         <Route path="accounts" element={<AccountsList />} />
         <Route path="accounts/:id" element={<AccountDetail />} />

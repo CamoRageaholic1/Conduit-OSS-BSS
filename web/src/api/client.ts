@@ -19,6 +19,18 @@ export class ApiError extends Error {
   }
 }
 
+// Read the token directly from localStorage on each request so the
+// wrapper stays a pure module (no React deps). AuthContext keeps the
+// stored value in sync; logging out clears it; expiry clears it via
+// the 401 handling below.
+function readToken(): string | null {
+  try {
+    return localStorage.getItem("conduit-jwt");
+  } catch {
+    return null;
+  }
+}
+
 async function request<T>(
   path: string,
   init: RequestInit = {},
@@ -29,7 +41,23 @@ async function request<T>(
   }
   headers.set("accept", "application/json");
 
+  const token = readToken();
+  if (token && !headers.has("authorization")) {
+    headers.set("authorization", `Bearer ${token}`);
+  }
+
   const res = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
+
+  // 401 means the token is invalid or expired. Wipe it so AuthContext's
+  // /auth/me check returns null on next load, redirecting to /login.
+  // Don't redirect here -- the calling code handles navigation.
+  if (res.status === 401) {
+    try {
+      localStorage.removeItem("conduit-jwt");
+    } catch {
+      // Ignore storage errors -- token will get refreshed on next login.
+    }
+  }
 
   let body: unknown = null;
   const text = await res.text();

@@ -1,5 +1,7 @@
 import { NavLink, Outlet } from "react-router-dom";
 
+import { useAuth } from "../auth/AuthContext";
+
 const navLinkStyle = ({ isActive }: { isActive: boolean }) => ({
   padding: "0.5rem 0.75rem",
   borderRadius: "0.375rem",
@@ -10,6 +12,7 @@ const navLinkStyle = ({ isActive }: { isActive: boolean }) => ({
 });
 
 export function Layout() {
+  const { user, logout } = useAuth();
   return (
     <div className="app-shell">
       <header className="app-header">
@@ -20,6 +23,19 @@ export function Layout() {
           <NavLink to="/orders/new" style={navLinkStyle}>New Order</NavLink>
           <NavLink to="/workflows/provisioning" style={navLinkStyle}>Workflows</NavLink>
         </nav>
+        <div className="app-user">
+          {user ? (
+            <>
+              <span className="muted small">
+                {user.display_name || user.email}{" "}
+                <span className={`badge badge-${user.role}`}>{user.role}</span>
+              </span>
+              <button type="button" className="small-btn" onClick={logout}>
+                Sign out
+              </button>
+            </>
+          ) : null}
+        </div>
       </header>
       <main className="app-main">
         <Outlet />
