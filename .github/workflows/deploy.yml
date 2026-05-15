@@ -60,10 +60,16 @@ jobs:
           NODE_ENV: production
 
       - name: Stage API
+        # npm workspaces hoist deps to the repo root, so node_modules lives at
+        # the top level. We mirror that layout under /opt/conduit/: the api's
+        # dist lives at /opt/conduit/api/dist, and the resolver walks up to
+        # /opt/conduit/node_modules at runtime.
         run: |
           sudo mkdir -p /opt/conduit/api
           sudo rsync -a --delete api/dist/ /opt/conduit/api/dist/
-          sudo rsync -a api/package.json api/node_modules /opt/conduit/api/
+          sudo rsync -a api/package.json /opt/conduit/api/
+          sudo rsync -a package.json /opt/conduit/
+          sudo rsync -a --delete node_modules/ /opt/conduit/node_modules/
 
       - name: Stage web SPA
         run: |
