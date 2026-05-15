@@ -9,6 +9,7 @@ import {
   useAccountPaymentMethods,
   useAccountProvisioning,
   useAccountSubscriptions,
+  useAccountTickets,
   useAttachPaymentMethod,
   useCancelAccount,
   useCancelSubscription,
@@ -27,6 +28,7 @@ import type {
   PaymentMethod,
   ProvisioningRun,
   SubscriptionListItem,
+  Ticket,
 } from "../api/types";
 
 export function AccountDetail() {
@@ -39,6 +41,7 @@ export function AccountDetail() {
   const credits = useAccountCredits(id);
   const paymentMethods = useAccountPaymentMethods(id);
   const activity = useAccountActivity(id);
+  const tickets = useAccountTickets(id);
   const markPaid = useMarkInvoicePaid();
   const refund = useRefundInvoice();
   const cancelSub = useCancelSubscription();
@@ -147,12 +150,82 @@ export function AccountDetail() {
         error={dunning.error}
       />
 
+      <h2>Tickets</h2>
+      <TicketsForAccount
+        accountId={a.id}
+        rows={tickets.data?.data}
+        loading={tickets.isLoading}
+        error={tickets.error}
+      />
+
       <h2>Activity log</h2>
       <ActivityTable
         rows={activity.data?.data}
         loading={activity.isLoading}
         error={activity.error}
       />
+    </div>
+  );
+}
+
+function TicketsForAccount({
+  accountId,
+  rows,
+  loading,
+  error,
+}: {
+  accountId: string;
+  rows: Ticket[] | undefined;
+  loading: boolean;
+  error: unknown;
+}) {
+  if (loading) return <div>Loading…</div>;
+  if (error) return <ErrorBox error={error} />;
+  return (
+    <div>
+      <div className="account-actions" style={{ margin: "0 0 0.75rem" }}>
+        <Link
+          to={`/tickets/new?account_id=${accountId}`}
+          className="secondary"
+          style={{ textDecoration: "none", display: "inline-block", padding: "0.4rem 0.85rem" }}
+        >
+          + New ticket for this account
+        </Link>
+      </div>
+      {!rows || rows.length === 0 ? (
+        <p className="muted">No tickets for this account.</p>
+      ) : (
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Priority</th>
+              <th>Status</th>
+              <th>Subject</th>
+              <th>Opened</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((t) => (
+              <tr key={t.id} className="row-link">
+                <td className="mono small">
+                  <Link to={`/tickets/${t.id}`} className="row-link-anchor">
+                    {t.ticket_number}
+                  </Link>
+                </td>
+                <td>
+                  <span className={`badge priority-${t.priority}`}>{t.priority}</span>
+                </td>
+                <td>
+                  <span className={`badge badge-${t.status}`}>{t.status}</span>
+                </td>
+                <td>{t.subject}</td>
+                <td className="small">{formatDate(t.opened_at)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }

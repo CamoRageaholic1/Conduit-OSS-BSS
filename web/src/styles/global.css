@@ -543,6 +543,131 @@ button.small-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .badge-draft,
 .badge-partial { background: rgba(245, 158, 11, 0.15); color: var(--warn); }
 
+/* Ticket status badges */
+.badge-new { background: rgba(56, 189, 248, 0.15); color: var(--accent); }
+.badge-assigned,
+.badge-in_progress { background: rgba(245, 158, 11, 0.15); color: var(--warn); }
+.badge-pending_customer { background: rgba(168, 85, 247, 0.15); color: #c084fc; }
+.badge-resolved { background: rgba(34, 197, 94, 0.15); color: var(--good); }
+.badge-closed { background: var(--panel-2); color: var(--muted); }
+.badge-reopened { background: rgba(239, 68, 68, 0.15); color: var(--bad); }
+
+/* Ticket priority badges */
+.priority-low { background: var(--panel-2); color: var(--muted); }
+.priority-normal { background: rgba(56, 189, 248, 0.12); color: var(--accent); }
+.priority-high { background: rgba(245, 158, 11, 0.18); color: var(--warn); }
+.priority-urgent { background: rgba(239, 68, 68, 0.20); color: var(--bad); font-weight: 700; }
+
+/* SLA status text */
+.sla-breach { color: var(--bad); font-weight: 600; }
+.sla-soon { color: var(--warn); }
+.sla-met { color: var(--good); }
+
+/* Filters row on tickets list */
+.filters {
+  display: flex;
+  gap: 0.85rem;
+  align-items: flex-end;
+  margin: 0.75rem 0;
+  padding: 0.75rem;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  flex-wrap: wrap;
+}
+.filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.85rem;
+}
+.filters select {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  padding: 0.35rem 0.6rem;
+  font: inherit;
+}
+.filters .checkbox {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* Comment thread */
+.comment-thread {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.comment {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  padding: 0.7rem 0.85rem;
+}
+.comment.public { border-left: 3px solid var(--accent); }
+.comment.internal { border-left: 3px solid var(--muted); }
+.comment-meta {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-bottom: 0.4rem;
+}
+.comment-author { font-weight: 600; color: var(--text); }
+.comment-time { color: var(--muted); }
+.comment-body { white-space: pre-wrap; font-size: 0.92rem; }
+
+.public-badge { background: rgba(56, 189, 248, 0.15); color: var(--accent); }
+.internal-badge { background: var(--panel-2); color: var(--muted); }
+
+.comment-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 1rem 0 2rem;
+}
+.comment-form textarea {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 0.3rem;
+  padding: 0.55rem 0.7rem;
+  font: inherit;
+  resize: vertical;
+}
+.comment-form-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.primary-link {
+  display: inline-block;
+  background: var(--accent);
+  color: var(--bg);
+  padding: 0.45rem 0.85rem;
+  border-radius: 0.25rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.primary-link:hover { opacity: 0.9; }
+
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+}
+
 /* ── error box ────────────────────────────────────────────────────── */
 
 .error-box {

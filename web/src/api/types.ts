@@ -152,6 +152,87 @@ export interface Invoice {
   created_at: string;
 }
 
+// Tickets
+export type TicketType =
+  | "support"
+  | "billing_dispute"
+  | "outage"
+  | "install_request"
+  | "equipment_swap"
+  | "cancellation_request"
+  | "change_request"
+  | "internal";
+
+export type TicketStatus =
+  | "new"
+  | "assigned"
+  | "in_progress"
+  | "pending_customer"
+  | "resolved"
+  | "closed"
+  | "reopened";
+
+export type TicketPriority = "low" | "normal" | "high" | "urgent";
+
+export type TicketSource =
+  | "phone"
+  | "email"
+  | "web"
+  | "sms"
+  | "walk_in"
+  | "internal"
+  | "workflow";
+
+export interface Ticket {
+  id: string;
+  ticket_number: string;
+  account_id: string | null;
+  service_location_id: string | null;
+  linked_invoice_id: string | null;
+  linked_subscription_id: string | null;
+  parent_ticket_id: string | null;
+  type: TicketType;
+  status: TicketStatus;
+  priority: TicketPriority;
+  source: TicketSource;
+  subject: string;
+  description: string | null;
+  assigned_queue: string | null;
+  assigned_to: string | null;
+  sla_response_due: string;
+  sla_resolution_due: string;
+  opened_by: string;
+  opened_at: string;
+  first_response_at: string | null;
+  resolved_at: string | null;
+  closed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TicketComment {
+  id: string;
+  author: string;
+  body: string;
+  is_customer_visible: boolean;
+  created_at: string;
+}
+
+export interface TicketDetail extends Ticket {
+  comments: TicketComment[];
+}
+
+export interface TicketCreateInput {
+  type: TicketType;
+  source: TicketSource;
+  subject: string;
+  description?: string;
+  priority?: TicketPriority;
+  account_id?: string;
+  assigned_queue?: string;
+  assigned_to?: string;
+}
+
 // Activity log entries
 export interface ActivityEvent {
   id: string;

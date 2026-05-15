@@ -9,6 +9,9 @@ import { Login } from "./routes/Login";
 import { NewOrder } from "./routes/NewOrder";
 import { WorkflowRuns } from "./routes/WorkflowRuns";
 import { WorkflowDetail } from "./routes/WorkflowDetail";
+import { TicketsList } from "./routes/TicketsList";
+import { TicketDetail } from "./routes/TicketDetail";
+import { NewTicket } from "./routes/NewTicket";
 
 export function App() {
   return (
@@ -28,6 +31,9 @@ export function App() {
         <Route path="workflows" element={<Navigate to="/workflows/provisioning" replace />} />
         <Route path="workflows/:kind" element={<WorkflowRuns />} />
         <Route path="workflows/:kind/:id" element={<WorkflowDetail />} />
+        <Route path="tickets" element={<TicketsList />} />
+        <Route path="tickets/new" element={<NewTicket />} />
+        <Route path="tickets/:id" element={<TicketDetail />} />
         <Route path="*" element={<div style={{ padding: "2rem" }}>Not found</div>} />
       </Route>
     </Routes>
