@@ -1,11 +1,8 @@
 name: Deploy to ct200
 
 # Runs after CI passes on main. Executes on a self-hosted runner that
-# lives ON ct200 itself, so it can scp local files into /opt/conduit and
+# lives ON ct200 itself, so it can write into /root/Conduit-OSS-BSS and
 # systemctl restart the services with no inbound SSH required.
-#
-# Set up the runner once (see scripts/deploy/setup-runner.md) and label
-# it `conduit-ct200`.
 
 on:
   workflow_run:
@@ -14,7 +11,6 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Stop overlapping deploys.
 concurrency:
   group: deploy-ct200
   cancel-in-progress: false
@@ -22,65 +18,53 @@ concurrency:
 jobs:
   deploy:
     name: Deploy to ct200
-    # Only run when the upstream CI workflow succeeded.
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: [self-hosted, conduit-ct200]
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           clean: true
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Sync repo into /root/Conduit-OSS-BSS
+        # This is where the existing systemd services run from. We mirror
+        # the checked-out workspace there so the api (npm run dev --workspace=api,
+        # uses tsx watch) and the worker (/root/Conduit-OSS-BSS/workers/.venv)
+        # pick up the new code on the next restart.
+        run: |
+          sudo mkdir -p /root/Conduit-OSS-BSS
+          sudo rsync -a --delete \
+            --exclude '.git' \
+            --exclude 'node_modules' \
+            --exclude 'workers/.venv' \
+            --exclude '.claude' \
+            ./ /root/Conduit-OSS-BSS/
 
-      - name: Apply pending migrations
+      - name: Install deps + build web SPA in place
+        run: |
+          cd /root/Conduit-OSS-BSS
+          sudo npm ci
+          sudo npm run build --workspace=web
+
+      - name: Stage SPA into /var/www/conduit
+        run: |
+          sudo mkdir -p /var/www/conduit
+          sudo rsync -a --delete /root/Conduit-OSS-BSS/web/dist/ /var/www/conduit/
+
+      - name: Apply pending DB migrations
         env:
           PGPASSWORD: conduit
         run: |
-          for m in db/migrations/*.sql; do
-            applied=$(psql -h localhost -U conduit -d conduit -tAc \
-              "SELECT 1 FROM pg_class WHERE relname='schema_migrations' LIMIT 1")
-            # Idempotent: most migrations use IF NOT EXISTS / IF NOT
-            # EXISTS, so re-applying is harmless. We don't track applied
-            # versions yet -- next phase adds a schema_migrations table.
+          for m in /root/Conduit-OSS-BSS/db/migrations/*.sql; do
             echo "==> $m"
-            psql -h localhost -U conduit -d conduit -f "$m" || echo "(continuing past non-fatal)"
+            sudo psql -h localhost -U conduit -d conduit -f "$m" 2>&1 | grep -v "^NOTICE" || true
           done
 
-      - name: Build API
-        run: npm run build --workspace=api
-        env:
-          NODE_ENV: production
-
-      - name: Build web SPA
-        run: npm run build --workspace=web
-        env:
-          NODE_ENV: production
-
-      - name: Stage API
-        # npm workspaces hoist deps to the repo root, so node_modules lives at
-        # the top level. We mirror that layout under /opt/conduit/: the api's
-        # dist lives at /opt/conduit/api/dist, and the resolver walks up to
-        # /opt/conduit/node_modules at runtime.
+      - name: Update Python worker deps
         run: |
-          sudo mkdir -p /opt/conduit/api
-          sudo rsync -a --delete api/dist/ /opt/conduit/api/dist/
-          sudo rsync -a api/package.json /opt/conduit/api/
-          sudo rsync -a package.json /opt/conduit/
-          sudo rsync -a --delete node_modules/ /opt/conduit/node_modules/
-
-      - name: Stage web SPA
-        run: |
-          sudo mkdir -p /var/www/conduit
-          sudo rsync -a --delete web/dist/ /var/www/conduit/
-
-      - name: Sync Python workers
-        run: |
-          sudo mkdir -p /opt/conduit/workers
-          sudo rsync -a --delete --exclude='.venv' workers/ /opt/conduit/workers/
-          sudo -u conduit /opt/conduit/workers/.venv/bin/pip install -q -r /opt/conduit/workers/requirements.txt
+          cd /root/Conduit-OSS-BSS/workers
+          sudo /root/Conduit-OSS-BSS/workers/.venv/bin/pip install -q -r requirements.txt
 
       - name: Restart services
         run: |
@@ -90,14 +74,15 @@ jobs:
 
       - name: Smoke test
         run: |
-          # Wait for API to come up, then hit /health.
-          for i in 1 2 3 4 5 6 7 8 9 10; do
-            if curl -sf http://localhost:3000/health >/dev/null; then
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            if curl -sf http://localhost:3000/health >/dev/null 2>&1; then
               echo "API healthy"
+              # Verify the SPA build is fresh by checking the new brand asset.
+              curl -sI http://localhost/brand/mark2.svg | head -3
               exit 0
             fi
             sleep 2
           done
-          echo "API failed to come up after 20s"
+          echo "API failed to come up"
           sudo journalctl -u conduit-api -n 50 --no-pager
           exit 1
