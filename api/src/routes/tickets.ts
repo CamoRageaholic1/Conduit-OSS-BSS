@@ -3,7 +3,7 @@
  *
  *   POST   /tickets                       create
  *   GET    /tickets                       list, filterable
- *   GET    /tickets/:id                   detail + comments
+ *   GET    /tickets/:id                   detail + comments + parent + children_count
  *   PATCH  /tickets/:id                   update assignment/priority/etc
  *   POST   /tickets/:id/comments          add comment to thread
  *   POST   /tickets/:id/transition        state-machine-enforced status change
@@ -252,7 +252,32 @@ export async function ticketRoutes(app: FastifyInstance) {
         ORDER BY created_at`,
       [id],
     );
-    return { data: { ...ticket, comments: comments.rows } };
+
+    // Populate parent summary if this ticket has a parent
+    let parent: { id: string; ticket_number: string; subject: string; status: string } | null = null;
+    if (ticket.parent_ticket_id) {
+      const pr = await db.query(
+        `SELECT id, ticket_number, subject, status FROM ticket WHERE id = $1`,
+        [ticket.parent_ticket_id],
+      );
+      if (pr.rowCount > 0) parent = pr.rows[0];
+    }
+
+    // Count children
+    const cc = await db.query(
+      `SELECT COUNT(*)::int AS n FROM ticket WHERE parent_ticket_id = $1`,
+      [id],
+    );
+    const children_count: number = cc.rows[0].n;
+
+    return {
+      data: {
+        ...ticket,
+        comments: comments.rows,
+        parent,
+        children_count,
+      },
+    };
   });
 
   // ── PATCH /tickets/:id -- update fields ─────

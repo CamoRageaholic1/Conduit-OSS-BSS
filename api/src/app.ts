@@ -37,6 +37,7 @@ import { technicianScheduleRoutes } from "./routes/technician-schedule.js";
 import { dispatchRoutes } from "./routes/dispatch.js";
 import { analyticsRoutes } from "./routes/analytics.js";
 import { auditRoutes } from "./routes/audit.js";
+import { incidentRoutes } from "./routes/incidents.js";
 
 export interface BuildAppOptions {
   db: Pool;
@@ -92,6 +93,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(dispatchRoutes, { prefix: "/api/v1" });
   await app.register(analyticsRoutes, { prefix: "/api/v1" });
   await app.register(auditRoutes, { prefix: "/api/v1" });
+  await app.register(incidentRoutes, { prefix: "/api/v1" });
 
   return app;
 }

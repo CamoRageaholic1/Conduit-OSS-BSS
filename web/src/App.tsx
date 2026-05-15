@@ -34,6 +34,9 @@ import { DiscountDetail } from "./routes/catalog/DiscountDetail";
 import { Fees } from "./routes/catalog/Fees";
 import { Analytics } from "./routes/Analytics";
 import { SystemAuditLog } from "./routes/SystemAuditLog";
+import { IncidentsList } from "./routes/IncidentsList";
+import { IncidentDetail } from "./routes/IncidentDetail";
+import { NewIncident } from "./routes/NewIncident";
 
 export function App() {
   return (
@@ -49,6 +52,9 @@ export function App() {
         <Route index element={<Dashboard />} />
         <Route path="analytics" element={<Analytics />} />
         <Route path="audit" element={<SystemAuditLog />} />
+        <Route path="incidents" element={<IncidentsList />} />
+        <Route path="incidents/new" element={<NewIncident />} />
+        <Route path="incidents/:id" element={<IncidentDetail />} />
         <Route path="accounts" element={<AccountsList />} />
         <Route path="accounts/:id" element={<AccountDetail />} />
         <Route path="orders/new" element={<NewOrder />} />

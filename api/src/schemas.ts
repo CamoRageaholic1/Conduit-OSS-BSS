@@ -628,3 +628,52 @@ export const auditListQuerySchema = {
   },
 } as const;
 
+
+// ── Incidents ─────────────────────────────────────────────────────────
+
+// Incidents
+const childTicketIds = {
+  type: "array",
+  items: { type: "string", format: "uuid" },
+  maxItems: 100,
+} as const;
+
+export const createIncidentSchema = {
+  body: {
+    type: "object",
+    required: ["subject"],
+    additionalProperties: false,
+    properties: {
+      subject: { type: "string", minLength: 1, maxLength: 200 },
+      description: { type: "string", maxLength: 5000 },
+      priority: ticketPriority,
+      source: ticketSource,
+      assigned_queue: { type: "string", maxLength: 50 },
+      assigned_to: uuid,
+      child_ticket_ids: childTicketIds,
+    },
+  },
+} as const;
+
+export const linkChildSchema = {
+  body: {
+    type: "object",
+    required: ["child_ticket_id"],
+    additionalProperties: false,
+    properties: {
+      child_ticket_id: uuid,
+    },
+  },
+  params: { type: "object", required: ["id"], properties: { id: uuid } },
+} as const;
+
+export const promoteToIncidentSchema = {
+  body: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      child_ticket_ids: childTicketIds,
+    },
+  },
+  params: { type: "object", required: ["id"], properties: { id: uuid } },
+} as const;

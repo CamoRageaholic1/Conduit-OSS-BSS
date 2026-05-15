@@ -7,6 +7,7 @@
  *   - State machine: legal + illegal transitions, status auto-bumps
  *   - Comments add to thread
  *   - SLA deadlines computed correctly on create
+ *   - GET /tickets/:id returns parent and children_count fields
  *
  * Stubs Temporal so create / transition routes don't try to spin up
  * a real SlaMonitorWorkflow.
@@ -285,5 +286,30 @@ describe("tickets", () => {
       payload: { type: "not_a_real_type", source: "phone", subject: "x" },
     });
     expect(res.statusCode).toBe(400);
+  });
+
+  it("GET /tickets/:id always returns parent and children_count fields", async () => {
+    const token = await asOperator();
+    const createRes = await ctx.app.inject({
+      method: "POST",
+      url: "/api/v1/tickets",
+      headers: authHeader(token),
+      payload: { type: "support", source: "phone", subject: "standalone ticket" },
+    });
+    const id = createRes.json().data.id;
+
+    const res = await ctx.app.inject({
+      method: "GET",
+      url: `/api/v1/tickets/${id}`,
+      headers: authHeader(token),
+    });
+    expect(res.statusCode).toBe(200);
+    const data = res.json().data;
+
+    // Both fields must always be present
+    expect("parent" in data).toBe(true);
+    expect("children_count" in data).toBe(true);
+    expect(data.parent).toBeNull();
+    expect(data.children_count).toBe(0);
   });
 });

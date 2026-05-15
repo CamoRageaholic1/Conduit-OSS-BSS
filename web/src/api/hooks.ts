@@ -53,6 +53,9 @@ import type {
   AuditRow,
   AuditFilters,
   AuditListResponse,
+  Incident,
+  IncidentDetail,
+  IncidentCreateInput,
 } from "./types";
 
 type AccountActionResponse = ItemResponse<Account>;
@@ -1107,3 +1110,110 @@ export function useAuditActors() {
     staleTime: 5 * 60 * 1000,
   });
 }
+
+export interface IncidentsQuery {
+  status?: string;
+  from?: string;
+  to?: string;
+}
+
+export function useIncidents(params: IncidentsQuery = {}) {
+  const qs = new URLSearchParams();
+  if (params.status) qs.set("status", params.status);
+  if (params.from) qs.set("from", params.from);
+  if (params.to) qs.set("to", params.to);
+  const queryStr = qs.toString();
+  return useQuery({
+    queryKey: ["incidents", queryStr],
+    queryFn: () =>
+      api.get<ListResponse<Incident>>(`/incidents${queryStr ? "?" + queryStr : ""}`),
+    refetchInterval: 15_000,
+  });
+}
+
+export function useIncident(id: string | undefined) {
+  return useQuery({
+    queryKey: ["incidents", id],
+    queryFn: () => api.get<ItemResponse<IncidentDetail>>(`/incidents/${id}`),
+    enabled: !!id,
+    refetchInterval: 15_000,
+  });
+}
+
+export function useCreateIncident() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: IncidentCreateInput) =>
+      api.post<{ data: Incident; child_results: ChildLinkResult[] }>("/incidents", body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["incidents"] });
+      qc.invalidateQueries({ queryKey: ["tickets"] });
+    },
+  });
+}
+
+export function useLinkChild() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      incidentId,
+      childTicketId,
+    }: {
+      incidentId: string;
+      childTicketId: string;
+    }) =>
+      api.post<{ data: { parent_id: string; child_id: string } }>(
+        `/incidents/${incidentId}/link`,
+        { child_ticket_id: childTicketId },
+      ),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["incidents", vars.incidentId] });
+      qc.invalidateQueries({ queryKey: ["incidents"] });
+      qc.invalidateQueries({ queryKey: ["tickets"] });
+    },
+  });
+}
+
+export function useUnlinkChild() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      incidentId,
+      childId,
+    }: {
+      incidentId: string;
+      childId: string;
+    }) =>
+      api.delete<{ data: { parent_id: string; child_id: string; unlinked: boolean } }>(
+        `/incidents/${incidentId}/link/${childId}`,
+      ),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["incidents", vars.incidentId] });
+      qc.invalidateQueries({ queryKey: ["incidents"] });
+      qc.invalidateQueries({ queryKey: ["tickets"] });
+    },
+  });
+}
+
+export function usePromoteToIncident() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      ticketId,
+      childTicketIds,
+    }: {
+      ticketId: string;
+      childTicketIds?: string[];
+    }) =>
+      api.post<{ data: Incident; child_results: ChildLinkResult[] }>(
+        `/tickets/${ticketId}/promote`,
+        childTicketIds ? { child_ticket_ids: childTicketIds } : {},
+      ),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["tickets"] });
+      qc.invalidateQueries({ queryKey: ["tickets", vars.ticketId] });
+      qc.invalidateQueries({ queryKey: ["incidents"] });
+    },
+  });
+}
+
