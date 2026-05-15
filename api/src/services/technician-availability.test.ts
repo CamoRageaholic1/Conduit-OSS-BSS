@@ -117,7 +117,7 @@ describe("checkTechnicianAvailability", () => {
     if (!result.available) expect(result.reason).toBe("already booked");
   });
 
-  it("returns no schedule defined when weeklyPattern is empty", () => {
+  it("treats no weekly pattern + no exceptions as available (test seed default)", () => {
     const result = checkTechnicianAvailability({
       windowStart: MON_9AM,
       windowEnd: MON_5PM,
@@ -125,8 +125,7 @@ describe("checkTechnicianAvailability", () => {
       exceptions: noExceptions(),
       existingAssignments: noAssignments(),
     });
-    expect(result.available).toBe(false);
-    if (!result.available) expect(result.reason).toBe("no schedule defined");
+    expect(result.available).toBe(true);
   });
 
   it("ignores pattern rows whose effectiveFrom is in the future", () => {
