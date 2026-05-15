@@ -22,6 +22,10 @@ import type {
   PaymentMethod,
   ProvisioningRun,
   SubscriptionListItem,
+  Ticket,
+  TicketCreateInput,
+  TicketDetail,
+  TicketStatus,
 } from "./types";
 
 type AccountActionResponse = ItemResponse<Account>;
@@ -288,6 +292,138 @@ export function useCancelDunning() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["workflow-runs", "dunning"] });
       qc.invalidateQueries({ queryKey: ["dunning"] });
+    },
+  });
+}
+
+// ── Ticketing ──────────────────────────────────────────────────────────
+
+export interface TicketsQuery {
+  status?: string;
+  priority?: string;
+  type?: string;
+  queue?: string;
+  account_id?: string;
+  assigned_to?: string;
+  mine?: boolean;
+  limit?: number;
+}
+
+export function useTickets(params: TicketsQuery = {}) {
+  const qs = new URLSearchParams();
+  if (params.status) qs.set("status", params.status);
+  if (params.priority) qs.set("priority", params.priority);
+  if (params.type) qs.set("type", params.type);
+  if (params.queue) qs.set("queue", params.queue);
+  if (params.account_id) qs.set("account_id", params.account_id);
+  if (params.assigned_to) qs.set("assigned_to", params.assigned_to);
+  if (params.mine) qs.set("mine", "true");
+  qs.set("limit", String(params.limit ?? 100));
+  const queryStr = qs.toString();
+  return useQuery({
+    queryKey: ["tickets", queryStr],
+    queryFn: () => api.get<ListResponse<Ticket>>(`/tickets?${queryStr}`),
+    refetchInterval: 10_000,
+  });
+}
+
+export function useTicket(id: string | undefined) {
+  return useQuery({
+    queryKey: ["tickets", id],
+    queryFn: () => api.get<ItemResponse<TicketDetail>>(`/tickets/${id}`),
+    enabled: !!id,
+    refetchInterval: 10_000,
+  });
+}
+
+export function useAccountTickets(accountId: string | undefined) {
+  return useQuery({
+    queryKey: ["tickets", "by-account", accountId],
+    queryFn: () =>
+      api.get<ListResponse<Ticket>>(`/accounts/${accountId}/tickets`),
+    enabled: !!accountId,
+  });
+}
+
+export function useCreateTicket() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: TicketCreateInput) =>
+      api.post<ItemResponse<Ticket>>("/tickets", body),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["tickets"] });
+      if (vars.account_id) {
+        qc.invalidateQueries({
+          queryKey: ["tickets", "by-account", vars.account_id],
+        });
+      }
+    },
+  });
+}
+
+export function useTransitionTicket() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      ticketId,
+      to,
+      comment,
+    }: {
+      ticketId: string;
+      to: TicketStatus;
+      comment?: string;
+    }) =>
+      api.post<ItemResponse<Ticket>>(`/tickets/${ticketId}/transition`, {
+        to,
+        ...(comment ? { comment } : {}),
+      }),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["tickets"] });
+      qc.invalidateQueries({ queryKey: ["tickets", vars.ticketId] });
+    },
+  });
+}
+
+export function useAddTicketComment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      ticketId,
+      body,
+      isCustomerVisible,
+    }: {
+      ticketId: string;
+      body: string;
+      isCustomerVisible?: boolean;
+    }) =>
+      api.post(`/tickets/${ticketId}/comments`, {
+        body,
+        is_customer_visible: isCustomerVisible ?? false,
+      }),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["tickets", vars.ticketId] });
+    },
+  });
+}
+
+export function usePatchTicket() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      ticketId,
+      patch,
+    }: {
+      ticketId: string;
+      patch: Partial<{
+        priority: string;
+        assigned_queue: string | null;
+        assigned_to: string | null;
+        subject: string;
+      }>;
+    }) => api.patch<ItemResponse<Ticket>>(`/tickets/${ticketId}`, patch),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["tickets"] });
+      qc.invalidateQueries({ queryKey: ["tickets", vars.ticketId] });
     },
   });
 }
