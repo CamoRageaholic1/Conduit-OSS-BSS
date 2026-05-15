@@ -120,10 +120,8 @@ async def open_ticket_for_workflow(params: dict) -> str:
     # DunningWorkflow) is on a different concern -- its lifecycle is
     # already managed by Temporal. The SLA monitor for these tickets
     # gets started by the API only when a ticket is opened via
-    # POST /tickets. If we want the SLA monitor on workflow-opened
-    # tickets too, the cleanest path is a tiny periodic worker that
-    # scans for unmonitored tickets and starts the workflow. Leaving
-    # that for later -- workflow-opened tickets are typically
-    # operator-targeted internals that get picked up quickly.
+    # POST /tickets. Covered: SlaJanitorWorkflow (scheduled every 5m)
+    # scans for open tickets without a running sla-{id} monitor and
+    # starts the missing ones.
 
     return ticket_id

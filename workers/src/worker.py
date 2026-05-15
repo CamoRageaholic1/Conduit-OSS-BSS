@@ -21,6 +21,7 @@ from src.workflows.billing_cycle import BillingCycleWorkflow
 from src.workflows.dunning import DunningWorkflow
 from src.workflows.provisioning import ProvisioningWorkflow
 from src.workflows.sla_monitor import SlaMonitorWorkflow
+from src.workflows.sla_janitor import SlaJanitorWorkflow
 from src.activities.greet import say_hello, check_database
 from src.activities.gaiia_sync_activities import (
     fetch_gaiia_accounts,
@@ -64,6 +65,7 @@ from src.activities.sla_activities import (
     record_sla_breach,
 )
 from src.activities.ticket_activities import open_ticket_for_workflow
+from src.activities.sla_janitor_activities import find_unmonitored_tickets
 
 # ── Config ──────────────────────────────────────
 TEMPORAL_ADDRESS = os.environ.get("TEMPORAL_ADDRESS", "temporal:7233")
@@ -92,6 +94,7 @@ async def main():
             DunningWorkflow,
             ProvisioningWorkflow,
             SlaMonitorWorkflow,
+            SlaJanitorWorkflow,
         ],
         activities=[
             # Hello world
@@ -135,6 +138,8 @@ async def main():
             record_sla_breach,
             # Ticket creation from other workflows
             open_ticket_for_workflow,
+            # SLA janitor
+            find_unmonitored_tickets,
         ],
     )
 
