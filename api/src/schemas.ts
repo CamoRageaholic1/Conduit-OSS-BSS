@@ -142,6 +142,94 @@ export const createOrderSchema = {
   },
 } as const;
 
+// Tickets
+const ticketType = {
+  type: "string",
+  enum: [
+    "support", "billing_dispute", "outage", "install_request",
+    "equipment_swap", "cancellation_request", "change_request", "internal",
+  ],
+} as const;
+const ticketPriority = {
+  type: "string",
+  enum: ["low", "normal", "high", "urgent"],
+} as const;
+const ticketSource = {
+  type: "string",
+  enum: ["phone", "email", "web", "sms", "walk_in", "internal", "workflow"],
+} as const;
+const ticketStatus = {
+  type: "string",
+  enum: [
+    "new", "assigned", "in_progress", "pending_customer",
+    "resolved", "closed", "reopened",
+  ],
+} as const;
+
+export const createTicketSchema = {
+  body: {
+    type: "object",
+    required: ["type", "source", "subject"],
+    additionalProperties: false,
+    properties: {
+      type: ticketType,
+      priority: ticketPriority,
+      source: ticketSource,
+      subject: { type: "string", minLength: 1, maxLength: 200 },
+      description: { type: "string", maxLength: 5000 },
+      account_id: uuid,
+      service_location_id: uuid,
+      linked_invoice_id: uuid,
+      linked_subscription_id: uuid,
+      parent_ticket_id: uuid,
+      assigned_queue: { type: "string", maxLength: 50 },
+      assigned_to: uuid,
+    },
+  },
+} as const;
+
+export const patchTicketSchema = {
+  body: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      priority: ticketPriority,
+      assigned_queue: { type: ["string", "null"], maxLength: 50 },
+      assigned_to: { oneOf: [uuid, { type: "null" }] },
+      subject: { type: "string", minLength: 1, maxLength: 200 },
+      description: { type: "string", maxLength: 5000 },
+      parent_ticket_id: { oneOf: [uuid, { type: "null" }] },
+    },
+  },
+  params: { type: "object", required: ["id"], properties: { id: uuid } },
+} as const;
+
+export const transitionTicketSchema = {
+  body: {
+    type: "object",
+    required: ["to"],
+    additionalProperties: false,
+    properties: {
+      to: ticketStatus,
+      comment: { type: "string", maxLength: 5000 },
+    },
+  },
+  params: { type: "object", required: ["id"], properties: { id: uuid } },
+} as const;
+
+export const addTicketCommentSchema = {
+  body: {
+    type: "object",
+    required: ["body"],
+    additionalProperties: false,
+    properties: {
+      body: { type: "string", minLength: 1, maxLength: 5000 },
+      is_customer_visible: { type: "boolean" },
+    },
+  },
+  params: { type: "object", required: ["id"], properties: { id: uuid } },
+} as const;
+
 // Subscription create (POST /subscriptions)
 export const createSubscriptionSchema = {
   body: {
