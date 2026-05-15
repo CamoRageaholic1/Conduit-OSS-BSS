@@ -66,6 +66,8 @@ async def reset_billing_tables() -> AsyncIterator[None]:
         async with conn.cursor() as cur:
             await cur.execute("""
                 TRUNCATE
+                    ticket_comment,
+                    ticket,
                     transaction,
                     invoice_line,
                     invoice,
@@ -225,6 +227,93 @@ async def insert_subscription(
         assert row is not None
         await conn.commit()
         return str(row[0])
+
+
+async def insert_ticket(
+    conn: psycopg.AsyncConnection,
+    account_id: str | None = None,
+    *,
+    priority: str = "normal",
+    response_minutes: int = 240,
+    resolution_minutes: int = 2880,
+    subject: str = "Test ticket",
+    ticket_type: str = "support",
+) -> str:
+    """
+    Insert a ticket directly for SLA workflow tests. Returns ticket UUID.
+
+    Mirrors what POST /tickets does, but skipping the workflow start so
+    the test can drive SlaMonitorWorkflow itself.
+    """
+    ticket_number = f"TKT-TEST-{uuid.uuid4().hex[:6]}"
+    async with conn.cursor() as cur:
+        await cur.execute(
+            """INSERT INTO ticket
+                   (ticket_number, account_id, type, status, priority, source,
+                    subject, sla_response_due, sla_resolution_due,
+                    opened_by, opened_at)
+               VALUES (%s, %s, %s, 'new', %s, 'internal',
+                       %s,
+                       now() + (%s || ' minutes')::interval,
+                       now() + (%s || ' minutes')::interval,
+                       'test', now())
+               RETURNING id""",
+            (
+                ticket_number, account_id, ticket_type, priority, subject,
+                response_minutes, resolution_minutes,
+            ),
+        )
+        row = await cur.fetchone()
+        assert row is not None
+        await conn.commit()
+        return str(row[0])
+
+
+async def mark_ticket_responded(
+    conn: psycopg.AsyncConnection, ticket_id: str
+) -> None:
+    """Simulate an operator hitting the first response in time."""
+    async with conn.cursor() as cur:
+        await cur.execute(
+            "UPDATE ticket SET first_response_at = now() WHERE id = %s",
+            (ticket_id,),
+        )
+        await conn.commit()
+
+
+async def mark_ticket_resolved(
+    conn: psycopg.AsyncConnection, ticket_id: str
+) -> None:
+    """Simulate the resolved transition firing in time."""
+    async with conn.cursor() as cur:
+        await cur.execute(
+            """UPDATE ticket
+                  SET status='resolved',
+                      first_response_at = COALESCE(first_response_at, now()),
+                      resolved_at = now()
+                WHERE id = %s""",
+            (ticket_id,),
+        )
+        await conn.commit()
+
+
+async def fetch_ticket_comments(
+    conn: psycopg.AsyncConnection, ticket_id: str
+) -> list[dict]:
+    """Return all comments on a ticket, oldest first."""
+    async with conn.cursor() as cur:
+        await cur.execute(
+            """SELECT author, body, is_customer_visible
+                 FROM ticket_comment
+                WHERE ticket_id = %s
+                ORDER BY created_at ASC""",
+            (ticket_id,),
+        )
+        rows = await cur.fetchall()
+    return [
+        {"author": r[0], "body": r[1], "is_customer_visible": r[2]}
+        for r in rows
+    ]
 
 
 async def mark_invoice_paid(conn: psycopg.AsyncConnection, invoice_id: str) -> None:

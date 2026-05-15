@@ -68,6 +68,8 @@ export async function closeTestApp(
 export async function resetDb(db: Pool): Promise<void> {
   await db.query(`
     TRUNCATE
+      ticket_comment,
+      ticket,
       transaction,
       invoice_line,
       invoice,
