@@ -27,6 +27,13 @@ Why per-ticket (vs a single global periodic scanner):
   - At ISP support volume (10-100 tickets/day) the workflow count is
     trivial; Temporal handles 100k+ sleeping workflows easily
 
+Tickets opened via workflow side-effects (DunningWorkflow,
+ProvisioningWorkflow using open_ticket_for_workflow) do not start their
+own SlaMonitorWorkflow at creation time (see ticket_activities.py). Those
+tickets are picked up by SlaJanitorWorkflow on its next scheduled pass
+(every 5 minutes in production), which starts any missing sla-{id}
+monitors.
+
 Determinism:
   - All side effects (DB reads/writes, alert delivery) live in activities
   - Sleep durations are computed from the workflow input, not current
