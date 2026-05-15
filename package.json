@@ -5,7 +5,8 @@
   "description": "Conduit OSS/BSS — Custom Business Support System for ISP operations",
   "workspaces": [
     "api",
-    "web"
+    "web",
+    "inventory/backend"
   ],
   "scripts": {
     "dev": "docker compose up -d",

@@ -17,6 +17,11 @@ import { TechnicianNew } from "./routes/TechnicianNew";
 import { TechnicianDetail } from "./routes/TechnicianDetail";
 import { DispatchBoard } from "./routes/DispatchBoard";
 import { DispatchDetail } from "./routes/DispatchDetail";
+import { InventoryDashboard } from "./routes/inventory/InventoryDashboard";
+import { InventoryList } from "./routes/inventory/InventoryList";
+import { ItemDetail } from "./routes/inventory/ItemDetail";
+import { Transactions } from "./routes/inventory/Transactions";
+import { AuditLog } from "./routes/inventory/AuditLog";
 
 export function App() {
   return (
@@ -44,6 +49,12 @@ export function App() {
         <Route path="technicians/:id" element={<TechnicianDetail />} />
         <Route path="dispatch" element={<DispatchBoard />} />
         <Route path="dispatch/:id" element={<DispatchDetail />} />
+        <Route path="inventory" element={<Navigate to="/inventory/dashboard" replace />} />
+        <Route path="inventory/dashboard" element={<InventoryDashboard />} />
+        <Route path="inventory/items" element={<InventoryList />} />
+        <Route path="inventory/items/:category/:id" element={<ItemDetail />} />
+        <Route path="inventory/transactions" element={<Transactions />} />
+        <Route path="inventory/audit" element={<AuditLog />} />
         <Route path="*" element={<div style={{ padding: "2rem" }}>Not found</div>} />
       </Route>
     </Routes>

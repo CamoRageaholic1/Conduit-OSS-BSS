@@ -1,5 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+/// <reference types="vitest" />
 
 // Vite config for the Conduit admin UI.
 //
@@ -14,10 +16,19 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
+      // Inventory API runs on 5001; match before the catch-all /api rule
+      "/api/inventory": {
+        target: "http://localhost:5001",
+        changeOrigin: true,
+      },
       "/api": {
         target: "http://localhost:3000",
         changeOrigin: true,
       },
     },
+  },
+  test: {
+    environment: "jsdom",
+    globals:     true,
   },
 });

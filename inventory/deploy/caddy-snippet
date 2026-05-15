@@ -1,0 +1,10 @@
+# Caddy reverse-proxy block for the Conduit Inventory API.
+#
+# Paste this inside the existing conduit.camozeroday.dev site block
+# in your Caddyfile, alongside the existing /api/v1/* handle block.
+#
+# After editing, run: caddy reload --config /etc/caddy/Caddyfile
+
+handle_path /api/inventory/* {
+    reverse_proxy localhost:5001
+}
