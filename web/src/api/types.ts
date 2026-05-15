@@ -543,3 +543,35 @@ export interface SubscriptionListItem {
   started_at: string | null;
   cancelled_at: string | null;
 }
+
+// ── Audit log types ────────────────────────────────────────────────
+
+export interface AuditRow {
+  id: string;
+  account_id: string | null;
+  actor: string | null;
+  action: string;
+  entity_type: string;
+  entity_id: string | null;
+  details: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface AuditFilters {
+  account_id?: string;
+  actor?: string;
+  action?: string;
+  entity_type?: string;
+  entity_id?: string;
+  from?: string;
+  to?: string;
+  q?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface AuditListResponse {
+  data: AuditRow[];
+  count: number;
+  has_more: boolean;
+}

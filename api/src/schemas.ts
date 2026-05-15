@@ -606,3 +606,25 @@ export const createSubscriptionSchema = {
     },
   },
 } as const;
+
+// ── Audit log ─────────────────────────────────────────────────────────
+
+export const auditListQuerySchema = {
+  querystring: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      account_id:  { type: "string" },
+      actor:       { type: "string" },
+      action:      { type: "string" },
+      entity_type: { type: "string" },
+      entity_id:   { type: "string", format: "uuid" },
+      from:        { type: "string", format: "date-time" },
+      to:          { type: "string", format: "date-time" },
+      q:           { type: "string" },
+      limit:       { type: "integer", minimum: 1, maximum: 200 },
+      offset:      { type: "integer", minimum: 0 },
+    },
+  },
+} as const;
+

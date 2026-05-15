@@ -50,6 +50,9 @@ import type {
   ProductCreateInput,
   KpiSnapshot,
   TrendsResponse,
+  AuditRow,
+  AuditFilters,
+  AuditListResponse,
 } from "./types";
 
 type AccountActionResponse = ItemResponse<Account>;
@@ -1056,5 +1059,51 @@ export function useTrends(params: { days?: number } = {}) {
     queryKey: ["analytics", "trends", days],
     queryFn: () => api.get<{ data: TrendsResponse }>(`/analytics/trends?days=${days}`),
     refetchInterval: 60_000,
+  });
+}
+
+// ── Audit log ──────────────────────────────────────────────────────────
+
+export function useAuditLog(filters: AuditFilters = {}) {
+  const qs = new URLSearchParams();
+  if (filters.account_id !== undefined) qs.set("account_id", filters.account_id);
+  if (filters.actor) qs.set("actor", filters.actor);
+  if (filters.action) qs.set("action", filters.action);
+  if (filters.entity_type) qs.set("entity_type", filters.entity_type);
+  if (filters.entity_id) qs.set("entity_id", filters.entity_id);
+  if (filters.from) qs.set("from", filters.from);
+  if (filters.to) qs.set("to", filters.to);
+  if (filters.q) qs.set("q", filters.q);
+  qs.set("limit", String(filters.limit ?? 50));
+  qs.set("offset", String(filters.offset ?? 0));
+  const queryStr = qs.toString();
+  return useQuery({
+    queryKey: ["audit", queryStr],
+    queryFn: () => api.get<AuditListResponse>(`/audit?${queryStr}`),
+    placeholderData: (prev) => prev,
+  });
+}
+
+export function useAuditActions() {
+  return useQuery({
+    queryKey: ["audit", "distinct", "actions"],
+    queryFn: () => api.get<{ data: string[] }>("/audit/distinct/actions"),
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function useAuditEntityTypes() {
+  return useQuery({
+    queryKey: ["audit", "distinct", "entity-types"],
+    queryFn: () => api.get<{ data: string[] }>("/audit/distinct/entity-types"),
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function useAuditActors() {
+  return useQuery({
+    queryKey: ["audit", "distinct", "actors"],
+    queryFn: () => api.get<{ data: string[] }>("/audit/distinct/actors"),
+    staleTime: 5 * 60 * 1000,
   });
 }
