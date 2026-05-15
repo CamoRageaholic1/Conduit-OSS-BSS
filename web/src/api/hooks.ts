@@ -13,6 +13,10 @@ import type {
   AccountDetail,
   ActivityEvent,
   BillingRun,
+  DispatchAssignment,
+  DispatchCreateInput,
+  DispatchDetail,
+  DispatchStatus,
   DunningRun,
   Invoice,
   ItemResponse,
@@ -22,6 +26,9 @@ import type {
   PaymentMethod,
   ProvisioningRun,
   SubscriptionListItem,
+  Technician,
+  TechnicianCreateInput,
+  TechnicianDetail,
   Ticket,
   TicketCreateInput,
   TicketDetail,
@@ -440,6 +447,159 @@ export function useCancelProvisioning() {
       qc.invalidateQueries({ queryKey: ["workflow-runs", "provisioning"] });
       qc.invalidateQueries({ queryKey: ["provisioning"] });
     },
+  });
+}
+
+// ── Technicians ────────────────────────────────────────────────────────
+
+export interface TechniciansQuery {
+  status?: string;
+  skill?: string;
+}
+
+export function useTechnicians(params: TechniciansQuery = {}) {
+  const qs = new URLSearchParams();
+  if (params.status) qs.set("status", params.status);
+  if (params.skill) qs.set("skill", params.skill);
+  const queryStr = qs.toString();
+  return useQuery({
+    queryKey: ["technicians", queryStr],
+    queryFn: () =>
+      api.get<ListResponse<Technician>>(`/technicians${queryStr ? "?" + queryStr : ""}`),
+  });
+}
+
+export function useTechnician(id: string | undefined) {
+  return useQuery({
+    queryKey: ["technicians", id],
+    queryFn: () => api.get<ItemResponse<TechnicianDetail>>(`/technicians/${id}`),
+    enabled: !!id,
+  });
+}
+
+export function useCreateTechnician() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: TechnicianCreateInput) =>
+      api.post<ItemResponse<Technician>>("/technicians", body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["technicians"] });
+    },
+  });
+}
+
+export function usePatchTechnician() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: Partial<TechnicianCreateInput> }) =>
+      api.patch<ItemResponse<Technician>>(`/technicians/${id}`, patch),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["technicians"] });
+      qc.invalidateQueries({ queryKey: ["technicians", vars.id] });
+    },
+  });
+}
+
+// ── Dispatch ───────────────────────────────────────────────────────────
+
+export interface DispatchQuery {
+  date?: string;
+  technician_id?: string;
+  status?: string;
+}
+
+export function useDispatchAssignments(params: DispatchQuery = {}) {
+  const qs = new URLSearchParams();
+  if (params.date) qs.set("date", params.date);
+  if (params.technician_id) qs.set("technician_id", params.technician_id);
+  if (params.status) qs.set("status", params.status);
+  const queryStr = qs.toString();
+  return useQuery({
+    queryKey: ["dispatch", queryStr],
+    queryFn: () =>
+      api.get<ListResponse<DispatchDetail>>(`/dispatch${queryStr ? "?" + queryStr : ""}`),
+    refetchInterval: 15_000,
+  });
+}
+
+export function useDispatch(id: string | undefined) {
+  return useQuery({
+    queryKey: ["dispatch", id],
+    queryFn: () => api.get<ItemResponse<DispatchDetail>>(`/dispatch/${id}`),
+    enabled: !!id,
+    refetchInterval: 15_000,
+  });
+}
+
+export function useCreateDispatchForTicket() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ ticketId, body }: { ticketId: string; body: DispatchCreateInput }) =>
+      api.post<ItemResponse<DispatchAssignment>>(`/tickets/${ticketId}/dispatch`, body),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["tickets", vars.ticketId] });
+      qc.invalidateQueries({ queryKey: ["tickets"] });
+      qc.invalidateQueries({ queryKey: ["dispatch"] });
+    },
+  });
+}
+
+export function usePatchDispatch() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      patch,
+    }: {
+      id: string;
+      patch: Partial<DispatchCreateInput> & { technician_id?: string };
+    }) => api.patch<ItemResponse<DispatchAssignment>>(`/dispatch/${id}`, patch),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["dispatch"] });
+      qc.invalidateQueries({ queryKey: ["dispatch", vars.id] });
+    },
+  });
+}
+
+export function useTransitionDispatch() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      to,
+      note,
+    }: {
+      id: string;
+      to: DispatchStatus;
+      note?: string;
+    }) =>
+      api.post<ItemResponse<DispatchAssignment>>(`/dispatch/${id}/transition`, {
+        to,
+        ...(note ? { note } : {}),
+      }),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["dispatch"] });
+      qc.invalidateQueries({ queryKey: ["dispatch", vars.id] });
+      qc.invalidateQueries({ queryKey: ["tickets"] });
+    },
+  });
+}
+
+export function useTechnicianAssignments(
+  techId: string | undefined,
+  params: { from?: string; to?: string } = {},
+) {
+  const qs = new URLSearchParams();
+  if (params.from) qs.set("from", params.from);
+  if (params.to) qs.set("to", params.to);
+  const queryStr = qs.toString();
+  return useQuery({
+    queryKey: ["technician-assignments", techId, queryStr],
+    queryFn: () =>
+      api.get<ListResponse<DispatchDetail>>(
+        `/technicians/${techId}/assignments${queryStr ? "?" + queryStr : ""}`,
+      ),
+    enabled: !!techId,
   });
 }
 

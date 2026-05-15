@@ -230,6 +230,96 @@ export const addTicketCommentSchema = {
   params: { type: "object", required: ["id"], properties: { id: uuid } },
 } as const;
 
+// Technicians
+const technicianStatus = {
+  type: "string",
+  enum: ["active", "on_leave", "inactive"],
+} as const;
+
+export const createTechnicianSchema = {
+  body: {
+    type: "object",
+    required: ["employee_number", "first_name", "last_name"],
+    additionalProperties: false,
+    properties: {
+      employee_number: { type: "string", minLength: 1, maxLength: 50 },
+      first_name: { type: "string", minLength: 1, maxLength: 100 },
+      last_name: { type: "string", minLength: 1, maxLength: 100 },
+      email: { type: "string", format: "email" },
+      phone: { type: "string", maxLength: 50 },
+      status: technicianStatus,
+      skills: { type: "array", items: { type: "string" } },
+      home_service_location_id: uuid,
+      notes: { type: "string", maxLength: 2000 },
+    },
+  },
+} as const;
+
+export const patchTechnicianSchema = {
+  body: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      first_name: { type: "string", minLength: 1, maxLength: 100 },
+      last_name: { type: "string", minLength: 1, maxLength: 100 },
+      email: { oneOf: [{ type: "string", format: "email" }, { type: "null" }] },
+      phone: { oneOf: [{ type: "string", maxLength: 50 }, { type: "null" }] },
+      status: technicianStatus,
+      skills: { type: "array", items: { type: "string" } },
+      notes: { oneOf: [{ type: "string", maxLength: 2000 }, { type: "null" }] },
+    },
+  },
+  params: { type: "object", required: ["id"], properties: { id: uuid } },
+} as const;
+
+// Dispatch
+const dispatchStatus = {
+  type: "string",
+  enum: ["scheduled", "en_route", "on_site", "completed", "cancelled", "no_show"],
+} as const;
+
+export const createDispatchSchema = {
+  body: {
+    type: "object",
+    required: ["technician_id", "scheduled_start", "scheduled_end"],
+    additionalProperties: false,
+    properties: {
+      technician_id: uuid,
+      scheduled_start: { type: "string", format: "date-time" },
+      scheduled_end: { type: "string", format: "date-time" },
+      notes: { type: "string", maxLength: 2000 },
+    },
+  },
+  params: { type: "object", required: ["id"], properties: { id: uuid } },
+} as const;
+
+export const patchDispatchSchema = {
+  body: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      technician_id: uuid,
+      scheduled_start: { type: "string", format: "date-time" },
+      scheduled_end: { type: "string", format: "date-time" },
+      notes: { oneOf: [{ type: "string", maxLength: 2000 }, { type: "null" }] },
+    },
+  },
+  params: { type: "object", required: ["id"], properties: { id: uuid } },
+} as const;
+
+export const transitionDispatchSchema = {
+  body: {
+    type: "object",
+    required: ["to"],
+    additionalProperties: false,
+    properties: {
+      to: dispatchStatus,
+      note: { type: "string", maxLength: 2000 },
+    },
+  },
+  params: { type: "object", required: ["id"], properties: { id: uuid } },
+} as const;
+
 // Subscription create (POST /subscriptions)
 export const createSubscriptionSchema = {
   body: {

@@ -233,6 +233,79 @@ export interface TicketCreateInput {
   assigned_to?: string;
 }
 
+// Technicians
+export type TechnicianStatus = "active" | "on_leave" | "inactive";
+
+export interface Technician {
+  id: string;
+  employee_number: string;
+  first_name: string;
+  last_name: string;
+  email: string | null;
+  phone: string | null;
+  status: TechnicianStatus;
+  skills: string[];
+  home_service_location_id: string | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TechnicianDetail extends Technician {
+  assignments: DispatchAssignment[];
+}
+
+export interface TechnicianCreateInput {
+  employee_number: string;
+  first_name: string;
+  last_name: string;
+  email?: string;
+  phone?: string;
+  status?: TechnicianStatus;
+  skills?: string[];
+  notes?: string;
+}
+
+// Dispatch
+export type DispatchStatus =
+  | "scheduled"
+  | "en_route"
+  | "on_site"
+  | "completed"
+  | "cancelled"
+  | "no_show";
+
+export interface DispatchAssignment {
+  id: string;
+  ticket_id: string;
+  technician_id: string;
+  scheduled_start: string;
+  scheduled_end: string;
+  status: DispatchStatus;
+  en_route_at: string | null;
+  arrived_at: string | null;
+  completed_at: string | null;
+  notes: string | null;
+  assigned_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DispatchDetail extends DispatchAssignment {
+  ticket_subject: string;
+  ticket_priority: string;
+  first_name: string;
+  last_name: string;
+  employee_number: string;
+}
+
+export interface DispatchCreateInput {
+  technician_id: string;
+  scheduled_start: string;
+  scheduled_end: string;
+  notes?: string;
+}
+
 // Activity log entries
 export interface ActivityEvent {
   id: string;
