@@ -32,6 +32,7 @@ import { BundleDetail } from "./routes/catalog/BundleDetail";
 import { Discounts } from "./routes/catalog/Discounts";
 import { DiscountDetail } from "./routes/catalog/DiscountDetail";
 import { Fees } from "./routes/catalog/Fees";
+import { Analytics } from "./routes/Analytics";
 
 export function App() {
   return (
@@ -45,6 +46,7 @@ export function App() {
         }
       >
         <Route index element={<Dashboard />} />
+        <Route path="analytics" element={<Analytics />} />
         <Route path="accounts" element={<AccountsList />} />
         <Route path="accounts/:id" element={<AccountDetail />} />
         <Route path="orders/new" element={<NewOrder />} />
