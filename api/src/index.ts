@@ -55,8 +55,13 @@ async function main() {
   // ── Webhooks (separate Fastify instance, raw body) ─
   // Stripe webhooks need raw body for signature verification, which
   // conflicts with the JSON parser on the main app, so they get their
-  // own instance on PORT+1.
-  const webhookApp = Fastify({ logger: app.log });
+  // own instance on PORT+1. Fastify v5 rejects passing an existing
+  // logger instance via `logger:`, so we just enable default logging
+  // here -- the webhook app is low-traffic enough that a separate log
+  // stream isn't a real cost.
+  const webhookApp = Fastify({
+    logger: { level: process.env.NODE_ENV === "production" ? "info" : "debug" },
+  });
   webhookApp.decorate("db", pool);
   webhookApp.decorate("temporal", temporalClient);
   await webhookApp.register(webhookRoutes, { prefix: "/webhooks" });
