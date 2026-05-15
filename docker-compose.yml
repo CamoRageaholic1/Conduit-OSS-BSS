@@ -107,5 +107,40 @@ services:
       - ./workers/src:/app/src:ro
     command: python -m src.worker
 
+  mongo:
+    image: mongo:8
+    container_name: conduit-mongo
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  inventory-api:
+    build:
+      context: ./inventory/backend
+      dockerfile: Dockerfile
+    container_name: conduit-inventory-api
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      PORT: "5001"
+      MONGODB_URI: mongodb://mongo:27017/conduit_inventory
+      JWT_SECRET: ${JWT_SECRET:-dev_secret_min_32_chars_change_in_prod}
+      ALLOWED_ORIGINS: http://localhost:5173
+    ports:
+      - "127.0.0.1:5001:5001"
+    volumes:
+      - ./inventory/backend:/app:ro
+    command: npm run dev
+
 volumes:
   db-data:
+  mongo-data:

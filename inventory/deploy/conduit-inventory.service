@@ -1,0 +1,19 @@
+[Unit]
+Description=Conduit Inventory API
+After=network.target mongod.service
+Requires=mongod.service
+
+[Service]
+Type=simple
+User=conduit
+WorkingDirectory=/opt/conduit/inventory/backend
+ExecStart=/usr/bin/node /opt/conduit/inventory/backend/server.js
+EnvironmentFile=/etc/conduit/inventory.env
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=conduit-inventory
+
+[Install]
+WantedBy=multi-user.target
