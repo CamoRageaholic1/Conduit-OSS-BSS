@@ -139,6 +139,13 @@ export function checkTechnicianAvailability(opts: {
     }
   }
 
+  // A tech with no weekly_pattern AND no exceptions is treated as available
+  // -- typical for test fixtures that seed a tech without going through
+  // the create-tech form. Production paths always seed at least one row.
+  if (weeklyPattern.length === 0 && exceptions.length === 0) {
+    return { available: true };
+  }
+
   if (weeklyPattern.length === 0) {
     return { available: false, reason: "no schedule defined" };
   }

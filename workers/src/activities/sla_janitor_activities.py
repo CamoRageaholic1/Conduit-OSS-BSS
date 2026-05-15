@@ -19,7 +19,7 @@ DATABASE_URL = os.environ.get(
 _QUERY = """
     SELECT id, sla_response_due, sla_resolution_due
       FROM ticket
-     WHERE status NOT IN ('resolved', 'closed', 'cancelled')
+     WHERE status NOT IN ('resolved', 'closed')
        AND (
          (first_response_at IS NULL AND sla_response_due > now())
          OR (resolved_at IS NULL AND sla_resolution_due > now())
