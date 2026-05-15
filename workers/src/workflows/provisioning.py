@@ -48,6 +48,7 @@ with workflow.unsafe.imports_passed_through():
         resolve_provisioning_run,
         send_welcome_email,
     )
+    from src.activities.ticket_activities import open_ticket_for_workflow
 
 
 # Default Calix signal timeout. Calix typically completes in hours; we
@@ -129,6 +130,29 @@ class ProvisioningWorkflow:
             retry_policy=RetryPolicy(maximum_attempts=3),
         )
         await self._advance(run_id, STAGE_AWAITING_CALIX)
+
+        # Open an install_request ticket for field-ops follow-up.
+        # The workflow keeps polling for the Calix signal; the ticket
+        # gives an operator the visibility + audit trail that the
+        # truck-roll needs scheduling.
+        await workflow.execute_activity(
+            open_ticket_for_workflow,
+            arg={
+                "account_id": account_id,
+                "type": "install_request",
+                "priority": "high",
+                "subject": "New service install pending Calix activation",
+                "description": (
+                    "Provisioning workflow has handed off to Calix and is "
+                    "waiting for the calix_activated callback. Schedule a "
+                    "tech / verify activation if this doesn't auto-resolve "
+                    "within 7 days."
+                ),
+                "assigned_queue": "field-ops",
+            },
+            start_to_close_timeout=timedelta(seconds=30),
+            retry_policy=RetryPolicy(maximum_attempts=3),
+        )
 
         # Step 4: Wait for the Calix webhook to fire calix_activated.
         # wait_condition fires immediately if EITHER signal flag is set,
