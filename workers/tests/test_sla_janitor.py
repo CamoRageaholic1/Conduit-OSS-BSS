@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 import psycopg
 import pytest
 from temporalio.client import WorkflowHandle
-from temporalio.exceptions import RPCError
+from temporalio.service import RPCError
 from temporalio.worker import Worker
 
 from src.activities.sla_activities import check_ticket_state, record_sla_breach
