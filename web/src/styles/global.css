@@ -1070,3 +1070,55 @@ button.small-btn:disabled { opacity: 0.5; cursor: not-allowed; }
   white-space: pre-wrap;
   word-break: break-all;
 }
+
+
+.incident-banner {
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  border-left: 4px solid var(--warn);
+  border-radius: 0.375rem;
+  padding: 0.6rem 1rem;
+  margin-bottom: 0.75rem;
+  color: var(--text);
+  font-size: 0.92rem;
+}
+
+.incident-banner a {
+  color: var(--warn);
+  font-weight: 600;
+  margin-left: 0.5rem;
+}
+
+.incident-child-table tbody tr:hover {
+  background: rgba(245, 158, 11, 0.04);
+}
+
+.incident-status-active {
+  background: rgba(239, 68, 68, 0.18);
+  color: var(--bad);
+  font-weight: 700;
+}
+
+/* Override for resolved/closed incidents to not look alarming */
+.incident-status-active.badge-resolved,
+.incident-status-active.badge-closed {
+  background: var(--panel-2);
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.form-stack label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.9rem;
+}
+
+.form-stack input,
+.form-stack select,

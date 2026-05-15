@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 
 import {
   useAddTicketComment,
-  useAvailableTechnicians,
   useCreateDispatchForTicket,
   useDispatchAssignments,
+  usePromoteToIncident,
   useTicket,
   useTransitionDispatch,
   useTransitionTicket,
@@ -26,9 +26,11 @@ const TRANSITIONS: Record<string, TicketStatus[]> = {
 
 export function TicketDetail() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const { data, isLoading, error } = useTicket(id);
   const transition = useTransitionTicket();
   const addComment = useAddTicketComment();
+  const promoteToIncident = usePromoteToIncident();
   const [commentDraft, setCommentDraft] = useState("");
   const [isPublic, setIsPublic] = useState(false);
   const [showDispatchForm, setShowDispatchForm] = useState(false);
@@ -63,16 +65,45 @@ export function TicketDetail() {
     );
   };
 
+  const onPromote = () => {
+    if (!id) return;
+    if (!window.confirm("Promote this ticket to an outage incident? This cannot be undone.")) return;
+    promoteToIncident.mutate(
+      { ticketId: id },
+      {
+        onSuccess: (res) => {
+          navigate(`/incidents/${res.data.id}`);
+        },
+      },
+    );
+  };
+
   return (
     <div>
+      {/* Parent incident banner */}
+      {t.parent ? (
+        <div className="incident-banner">
+          Part of outage{" "}
+          <strong>{t.parent.ticket_number}</strong> -- {t.parent.subject}{" "}
+          <Link to={`/incidents/${t.parent.id}`}>view incident</Link>
+        </div>
+      ) : null}
+
       <div className="page-header">
         <h1>
           <code>{t.ticket_number}</code>{" "}
           <span className={`badge badge-${t.status}`}>{t.status}</span>{" "}
           <span className={`badge priority-${t.priority}`}>{t.priority}</span>
         </h1>
-        <Link to="/tickets" className="muted">← back to tickets</Link>
+        <Link to="/tickets" className="muted">back to tickets</Link>
       </div>
+
+      {/* Outage child-ticket link */}
+      {t.children_count > 0 && t.type === "outage" ? (
+        <p className="muted small">
+          <Link to={`/incidents/${t.id}`}>{t.children_count} child ticket{t.children_count !== 1 ? "s" : ""} -- view incident</Link>
+        </p>
+      ) : null}
 
       <DispatchPanel
         ticketId={id!}
@@ -136,6 +167,16 @@ export function TicketDetail() {
              s}
           </button>
         ))}
+        {t.children_count === 0 && t.type !== "outage" ? (
+          <button
+            type="button"
+            className="secondary"
+            disabled={promoteToIncident.isPending}
+            onClick={onPromote}
+          >
+            {promoteToIncident.isPending ? "Promoting…" : "Promote to incident"}
+          </button>
+        ) : null}
         {transition.error ? (
           <span className="error-box">
             {transition.error instanceof Error ? transition.error.message : "transition failed"}
@@ -204,8 +245,6 @@ interface DispatchPanelProps {
   onHideForm: () => void;
 }
 function DispatchPanel({ ticketId, showForm, onShowForm, onHideForm }: DispatchPanelProps) {
-  // Fetch today's board assignments and look for this ticket.
-  // Operators dispatch from the board; this panel surfaces the active assignment.
   const today = new Date().toISOString().slice(0, 10);
   const { data } = useDispatchAssignments({ date: today });
   const createDispatch = useCreateDispatchForTicket();
@@ -218,13 +257,6 @@ function DispatchPanel({ ticketId, showForm, onShowForm, onHideForm }: DispatchP
   const active = ticketAssignments.find(
     (a) => !["completed", "cancelled"].includes(a.status),
   ) ?? null;
-
-  const windowReady = !!(form.scheduled_start && form.scheduled_end);
-  const { data: availData, isFetching: availFetching } = useAvailableTechnicians({
-    start: form.scheduled_start,
-    end: form.scheduled_end,
-  });
-  const availableTechs = (availData?.data ?? []).filter((t) => t.available);
 
   const onDispatch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -260,7 +292,7 @@ function DispatchPanel({ ticketId, showForm, onShowForm, onHideForm }: DispatchP
                 {active.first_name} {active.last_name}
               </Link>
             } />
-            <KV label="Window" value={`${formatDate(active.scheduled_start)} — ${formatDate(active.scheduled_end)}`} />
+            <KV label="Window" value={`${formatDate(active.scheduled_start)} -- ${formatDate(active.scheduled_end)}`} />
             <KV label="Status" value={<span className={`badge dispatch-status-${active.status}`}>{active.status}</span>} />
           </div>
           {(DISPATCH_TRANSITIONS_PANEL[active.status] ?? []).length > 0 ? (
@@ -290,48 +322,30 @@ function DispatchPanel({ ticketId, showForm, onShowForm, onHideForm }: DispatchP
         <>
           {showForm ? (
             <form onSubmit={onDispatch} className="inline-form">
-              <label className="field-label small">Start</label>
+              <input
+                type="text"
+                placeholder="Technician ID (UUID)"
+                required
+                value={form.technician_id}
+                onChange={(e) => setForm((f) => ({ ...f, technician_id: e.target.value }))}
+              />
               <input
                 type="datetime-local"
                 required
-                onChange={(e) => setForm((f) => ({ ...f, scheduled_start: e.target.value + ":00Z", technician_id: "" }))}
+                onChange={(e) => setForm((f) => ({ ...f, scheduled_start: e.target.value + ":00Z" }))}
               />
-              <label className="field-label small">End</label>
               <input
                 type="datetime-local"
                 required
-                onChange={(e) => setForm((f) => ({ ...f, scheduled_end: e.target.value + ":00Z", technician_id: "" }))}
+                onChange={(e) => setForm((f) => ({ ...f, scheduled_end: e.target.value + ":00Z" }))}
               />
-              <label className="field-label small">Technician</label>
-              {!windowReady ? (
-                <select disabled>
-                  <option>Pick a time window first</option>
-                </select>
-              ) : availFetching ? (
-                <select disabled><option>Checking availability…</option></select>
-              ) : availableTechs.length === 0 ? (
-                <p className="error-box small">No technicians available for this window — adjust the time or check schedules.</p>
-              ) : (
-                <select
-                  required
-                  value={form.technician_id}
-                  onChange={(e) => setForm((f) => ({ ...f, technician_id: e.target.value }))}
-                >
-                  <option value="">Select a technician</option>
-                  {availableTechs.map((t) => (
-                    <option key={t.technician_id} value={t.technician_id}>
-                      {t.name}{t.skills.length > 0 ? ` (${t.skills.join(", ")})` : ""}
-                    </option>
-                  ))}
-                </select>
-              )}
               <input
                 type="text"
                 placeholder="Notes"
                 value={form.notes}
                 onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
               />
-              <button type="submit" className="primary" disabled={createDispatch.isPending || !form.technician_id}>
+              <button type="submit" className="primary" disabled={createDispatch.isPending}>
                 {createDispatch.isPending ? "Dispatching…" : "Dispatch"}
               </button>
               <button type="button" className="secondary" onClick={onHideForm}>Cancel</button>

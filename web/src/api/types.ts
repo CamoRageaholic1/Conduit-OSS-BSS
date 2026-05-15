@@ -218,8 +218,17 @@ export interface TicketComment {
   created_at: string;
 }
 
+export interface TicketParentSummary {
+  id: string;
+  ticket_number: string;
+  subject: string;
+  status: TicketStatus;
+}
+
 export interface TicketDetail extends Ticket {
   comments: TicketComment[];
+  parent: TicketParentSummary | null;
+  children_count: number;
 }
 
 export interface TicketCreateInput {
@@ -574,4 +583,52 @@ export interface AuditListResponse {
   data: AuditRow[];
   count: number;
   has_more: boolean;
+}
+
+// ── Incidents ────────────────────────────────────────────────────────
+// Incidents
+export interface Incident extends Ticket {
+  child_count: number;
+  affected_account_count: number;
+}
+
+export interface IncidentChild {
+  id: string;
+  ticket_number: string;
+  status: TicketStatus;
+  priority: TicketPriority;
+  subject: string;
+  account_id: string | null;
+  account_number: string | null;
+  opened_at: string;
+}
+
+export interface IncidentDetail extends Ticket {
+  children: IncidentChild[];
+  comments: TicketComment[];
+}
+
+export interface IncidentCreateInput {
+  subject: string;
+  description?: string;
+  priority?: TicketPriority;
+  source?: TicketSource;
+  assigned_queue?: string;
+  assigned_to?: string;
+  child_ticket_ids?: string[];
+}
+
+export interface LinkChildInput {
+  child_ticket_id: string;
+}
+
+export interface ChildLinkResult {
+  child_ticket_id: string;
+  ok: boolean;
+  error?: string;
+}
+
+export interface IncidentCreateResponse {
+  data: Incident;
+  child_results: ChildLinkResult[];
 }
