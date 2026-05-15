@@ -3,10 +3,13 @@ import { Link, useParams } from "react-router-dom";
 
 import {
   useAddTicketComment,
+  useCreateDispatchForTicket,
+  useDispatchAssignments,
   useTicket,
+  useTransitionDispatch,
   useTransitionTicket,
 } from "../api/hooks";
-import type { TicketStatus } from "../api/types";
+import type { DispatchDetail, DispatchStatus, TicketStatus } from "../api/types";
 
 // State machine -- mirror of the server's VALID_TRANSITIONS map.
 // Keep in sync with api/src/routes/tickets.ts.
@@ -27,6 +30,7 @@ export function TicketDetail() {
   const addComment = useAddTicketComment();
   const [commentDraft, setCommentDraft] = useState("");
   const [isPublic, setIsPublic] = useState(false);
+  const [showDispatchForm, setShowDispatchForm] = useState(false);
 
   if (isLoading) return <div>Loading ticket…</div>;
   if (error) return <ErrorBox error={error} />;
@@ -68,6 +72,13 @@ export function TicketDetail() {
         </h1>
         <Link to="/tickets" className="muted">← back to tickets</Link>
       </div>
+
+      <DispatchPanel
+        ticketId={id!}
+        showForm={showDispatchForm}
+        onShowForm={() => setShowDispatchForm(true)}
+        onHideForm={() => setShowDispatchForm(false)}
+      />
 
       <h2>{t.subject}</h2>
       {t.description ? <p className="muted">{t.description}</p> : null}
@@ -170,6 +181,147 @@ export function TicketDetail() {
           </button>
         </div>
       </form>
+    </div>
+  );
+}
+
+// ── Dispatch panel ─────────────────────────────────────────────────────
+
+const DISPATCH_TRANSITIONS_PANEL: Record<string, DispatchStatus[]> = {
+  scheduled: ["en_route", "cancelled"],
+  en_route: ["on_site", "cancelled", "no_show"],
+  on_site: ["completed", "cancelled"],
+  completed: [],
+  cancelled: [],
+  no_show: ["scheduled"],
+};
+
+interface DispatchPanelProps {
+  ticketId: string;
+  showForm: boolean;
+  onShowForm: () => void;
+  onHideForm: () => void;
+}
+function DispatchPanel({ ticketId, showForm, onShowForm, onHideForm }: DispatchPanelProps) {
+  // Fetch today's board assignments and look for this ticket.
+  // Operators dispatch from the board; this panel surfaces the active assignment.
+  const today = new Date().toISOString().slice(0, 10);
+  const { data } = useDispatchAssignments({ date: today });
+  const createDispatch = useCreateDispatchForTicket();
+  const transitionDispatch = useTransitionDispatch();
+  const [form, setForm] = useState({ technician_id: "", scheduled_start: "", scheduled_end: "", notes: "" });
+
+  const ticketAssignments: DispatchDetail[] = (data?.data ?? []).filter(
+    (a) => a.ticket_id === ticketId,
+  );
+  const active = ticketAssignments.find(
+    (a) => !["completed", "cancelled"].includes(a.status),
+  ) ?? null;
+
+  const onDispatch = (e: React.FormEvent) => {
+    e.preventDefault();
+    createDispatch.mutate(
+      {
+        ticketId,
+        body: {
+          technician_id: form.technician_id,
+          scheduled_start: form.scheduled_start,
+          scheduled_end: form.scheduled_end,
+          notes: form.notes || undefined,
+        },
+      },
+      { onSuccess: () => onHideForm() },
+    );
+  };
+
+  const onTransition = (to: DispatchStatus) => {
+    if (!active) return;
+    let note: string | undefined;
+    if (to === "completed") note = window.prompt("Completion note (optional)?") ?? undefined;
+    transitionDispatch.mutate({ id: active.id, to, note: note || undefined });
+  };
+
+  return (
+    <div className="dispatch-panel">
+      <h2>Dispatch</h2>
+      {active ? (
+        <div className="dispatch-panel-active">
+          <div className="kv-grid">
+            <KV label="Technician" value={
+              <Link to={`/technicians/${active.technician_id}`} className="row-link-anchor">
+                {active.first_name} {active.last_name}
+              </Link>
+            } />
+            <KV label="Window" value={`${formatDate(active.scheduled_start)} — ${formatDate(active.scheduled_end)}`} />
+            <KV label="Status" value={<span className={`badge dispatch-status-${active.status}`}>{active.status}</span>} />
+          </div>
+          {(DISPATCH_TRANSITIONS_PANEL[active.status] ?? []).length > 0 ? (
+            <div className="account-actions">
+              {(DISPATCH_TRANSITIONS_PANEL[active.status] ?? []).map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  className={s === "cancelled" ? "danger" : "secondary"}
+                  disabled={transitionDispatch.isPending}
+                  onClick={() => onTransition(s)}
+                >
+                  {s === "en_route" ? "En route" :
+                   s === "on_site" ? "On site" :
+                   s === "completed" ? "Completed" :
+                   s === "cancelled" ? "Cancel" :
+                   s === "no_show" ? "No show" :
+                   s === "scheduled" ? "Rebook" :
+                   s}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <Link to={`/dispatch/${active.id}`} className="small muted">View full dispatch record</Link>
+        </div>
+      ) : (
+        <>
+          {showForm ? (
+            <form onSubmit={onDispatch} className="inline-form">
+              <input
+                type="text"
+                placeholder="Technician ID (UUID)"
+                required
+                value={form.technician_id}
+                onChange={(e) => setForm((f) => ({ ...f, technician_id: e.target.value }))}
+              />
+              <input
+                type="datetime-local"
+                required
+                onChange={(e) => setForm((f) => ({ ...f, scheduled_start: e.target.value + ":00Z" }))}
+              />
+              <input
+                type="datetime-local"
+                required
+                onChange={(e) => setForm((f) => ({ ...f, scheduled_end: e.target.value + ":00Z" }))}
+              />
+              <input
+                type="text"
+                placeholder="Notes"
+                value={form.notes}
+                onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
+              />
+              <button type="submit" className="primary" disabled={createDispatch.isPending}>
+                {createDispatch.isPending ? "Dispatching…" : "Dispatch"}
+              </button>
+              <button type="button" className="secondary" onClick={onHideForm}>Cancel</button>
+              {createDispatch.error ? (
+                <span className="error-box">
+                  {createDispatch.error instanceof Error ? createDispatch.error.message : "Failed"}
+                </span>
+              ) : null}
+            </form>
+          ) : (
+            <button type="button" className="secondary" onClick={onShowForm}>
+              Dispatch technician
+            </button>
+          )}
+        </>
+      )}
     </div>
   );
 }
