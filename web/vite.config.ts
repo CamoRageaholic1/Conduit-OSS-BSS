@@ -1,5 +1,5 @@
 /// <reference types="vitest" />
-import { defineConfig } from "vitest/config";
+import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 // Vite config for the Conduit admin UI.
@@ -26,8 +26,9 @@ export default defineConfig({
       },
     },
   },
+  // Vitest config lives here too; cast to bypass vite's type narrowing.
   test: {
     environment: "jsdom",
     globals:     true,
   },
-});
+} as never);
