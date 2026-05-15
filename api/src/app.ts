@@ -27,6 +27,7 @@ import { paymentMethodRoutes } from "./routes/payment-methods.js";
 import { billingRoutes } from "./routes/billing.js";
 import { dunningRoutes } from "./routes/dunning.js";
 import { orderRoutes } from "./routes/orders.js";
+import { ticketRoutes } from "./routes/tickets.js";
 
 export interface BuildAppOptions {
   db: Pool;
@@ -72,6 +73,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(billingRoutes, { prefix: "/api/v1" });
   await app.register(dunningRoutes, { prefix: "/api/v1" });
   await app.register(orderRoutes, { prefix: "/api/v1" });
+  await app.register(ticketRoutes, { prefix: "/api/v1" });
 
   return app;
 }
