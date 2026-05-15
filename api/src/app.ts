@@ -21,6 +21,10 @@ import { healthRoutes } from "./routes/health.js";
 import { authRoutes } from "./routes/auth.js";
 import { accountRoutes } from "./routes/accounts.js";
 import { productRoutes } from "./routes/products.js";
+import { productCategoryRoutes } from "./routes/product-categories.js";
+import { bundleRoutes } from "./routes/bundles.js";
+import { discountRoutes } from "./routes/discounts.js";
+import { feeRoutes } from "./routes/fees.js";
 import { subscriptionRoutes } from "./routes/subscriptions.js";
 import { invoiceRoutes } from "./routes/invoices.js";
 import { paymentMethodRoutes } from "./routes/payment-methods.js";
@@ -29,7 +33,9 @@ import { dunningRoutes } from "./routes/dunning.js";
 import { orderRoutes } from "./routes/orders.js";
 import { ticketRoutes } from "./routes/tickets.js";
 import { technicianRoutes } from "./routes/technicians.js";
+import { technicianScheduleRoutes } from "./routes/technician-schedule.js";
 import { dispatchRoutes } from "./routes/dispatch.js";
+import { analyticsRoutes } from "./routes/analytics.js";
 
 export interface BuildAppOptions {
   db: Pool;
@@ -69,6 +75,10 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(authRoutes, { prefix: "/api/v1" });
   await app.register(accountRoutes, { prefix: "/api/v1" });
   await app.register(productRoutes, { prefix: "/api/v1" });
+  await app.register(productCategoryRoutes, { prefix: "/api/v1" });
+  await app.register(bundleRoutes, { prefix: "/api/v1" });
+  await app.register(discountRoutes, { prefix: "/api/v1" });
+  await app.register(feeRoutes, { prefix: "/api/v1" });
   await app.register(subscriptionRoutes, { prefix: "/api/v1" });
   await app.register(invoiceRoutes, { prefix: "/api/v1" });
   await app.register(paymentMethodRoutes, { prefix: "/api/v1" });
@@ -77,7 +87,9 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(orderRoutes, { prefix: "/api/v1" });
   await app.register(ticketRoutes, { prefix: "/api/v1" });
   await app.register(technicianRoutes, { prefix: "/api/v1" });
+  await app.register(technicianScheduleRoutes, { prefix: "/api/v1" });
   await app.register(dispatchRoutes, { prefix: "/api/v1" });
+  await app.register(analyticsRoutes, { prefix: "/api/v1" });
 
   return app;
 }

@@ -12,6 +12,7 @@ import type {
   AccountCredit,
   AccountDetail,
   ActivityEvent,
+  AvailableTechnician,
   BillingRun,
   DispatchAssignment,
   DispatchCreateInput,
@@ -25,14 +26,30 @@ import type {
   OrderResponse,
   PaymentMethod,
   ProvisioningRun,
+  ScheduleException,
+  ScheduleExceptionKind,
   SubscriptionListItem,
   Technician,
   TechnicianCreateInput,
   TechnicianDetail,
+  TechnicianSchedule,
   Ticket,
   TicketCreateInput,
   TicketDetail,
   TicketStatus,
+  WeeklySlot,
+  Bundle,
+  BundleCreateInput,
+  BundleProduct,
+  Discount,
+  DiscountCreateInput,
+  Fee,
+  FeeCreateInput,
+  Product,
+  ProductCategory,
+  ProductCreateInput,
+  KpiSnapshot,
+  TrendsResponse,
 } from "./types";
 
 type AccountActionResponse = ItemResponse<Account>;
@@ -585,6 +602,93 @@ export function useTransitionDispatch() {
   });
 }
 
+export function useTechnicianSchedule(techId: string | undefined) {
+  return useQuery({
+    queryKey: ["technician-schedule", techId],
+    queryFn: () => api.get<{ data: TechnicianSchedule }>(`/technicians/${techId}/schedule`),
+    enabled: !!techId,
+  });
+}
+
+export interface WeeklyPatternInput {
+  weekday: number;
+  start_time: string;
+  end_time: string;
+  effective_from?: string;
+  effective_until?: string | null;
+}
+
+export function useUpdateWeeklyPattern() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      techId,
+      weekly_pattern,
+    }: {
+      techId: string;
+      weekly_pattern: WeeklyPatternInput[];
+    }) => api.put<{ data: { weekly_pattern: WeeklySlot[] } }>(`/technicians/${techId}/schedule`, { weekly_pattern }),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["technician-schedule", vars.techId] });
+    },
+  });
+}
+
+export function useCreateException() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      techId,
+      body,
+    }: {
+      techId: string;
+      body: { kind: ScheduleExceptionKind; starts_at: string; ends_at: string; notes?: string };
+    }) => api.post<{ data: ScheduleException }>(`/technicians/${techId}/exceptions`, body),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["technician-schedule", vars.techId] });
+    },
+  });
+}
+
+export function usePatchException() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      exId,
+      patch,
+    }: {
+      techId: string;
+      exId: string;
+      patch: Partial<{ kind: ScheduleExceptionKind; starts_at: string; ends_at: string; notes: string | null }>;
+    }) => api.patch<{ data: ScheduleException }>(`/exceptions/${exId}`, patch),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["technician-schedule", vars.techId] });
+    },
+  });
+}
+
+export function useDeleteException() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ exId }: { techId: string; exId: string }) =>
+      api.delete(`/exceptions/${exId}`),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["technician-schedule", vars.techId] });
+    },
+  });
+}
+
+export function useAvailableTechnicians(params: { start: string; end: string; skill?: string }) {
+  const qs = new URLSearchParams({ start: params.start, end: params.end });
+  if (params.skill) qs.set("skill", params.skill);
+  const queryStr = qs.toString();
+  return useQuery({
+    queryKey: ["available-technicians", queryStr],
+    queryFn: () => api.get<{ data: AvailableTechnician[] }>(`/dispatch/available-technicians?${queryStr}`),
+    enabled: !!(params.start && params.end),
+  });
+}
+
 export function useTechnicianAssignments(
   techId: string | undefined,
   params: { from?: string; to?: string } = {},
@@ -663,5 +767,294 @@ export function useInvoice(id: string | undefined) {
     queryKey: ["invoices", id],
     queryFn: () => api.get<ItemResponse<Invoice>>(`/invoices/${id}`),
     enabled: !!id,
+  });
+}
+
+// ── Catalog: Products ──────────────────────────────────────────────────
+
+export interface ProductsQuery {
+  category_id?: string;
+  is_active?: boolean;
+}
+
+export function useProducts(params: ProductsQuery = {}) {
+  const qs = new URLSearchParams();
+  if (params.category_id) qs.set("category_id", params.category_id);
+  if (params.is_active !== undefined) qs.set("is_active", String(params.is_active));
+  const queryStr = qs.toString();
+  return useQuery({
+    queryKey: ["products", queryStr],
+    queryFn: () =>
+      api.get<ListResponse<Product>>(`/products${queryStr ? "?" + queryStr : ""}`),
+  });
+}
+
+export function useProduct(id: string | undefined) {
+  return useQuery({
+    queryKey: ["products", id],
+    queryFn: () => api.get<ItemResponse<Product>>(`/products/${id}`),
+    enabled: !!id,
+  });
+}
+
+export function useCreateProduct() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ProductCreateInput) =>
+      api.post<ItemResponse<Product>>("/products", body),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["products"] }); },
+  });
+}
+
+export function usePatchProduct() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: Partial<ProductCreateInput> }) =>
+      api.patch<ItemResponse<Product>>(`/products/${id}`, patch),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["products"] });
+      qc.invalidateQueries({ queryKey: ["products", vars.id] });
+    },
+  });
+}
+
+export function useDeleteProduct() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, hard }: { id: string; hard?: boolean }) =>
+      api.delete<ItemResponse<Product>>(`/products/${id}${hard ? "?hard=true" : ""}`),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["products"] }); },
+  });
+}
+
+// ── Catalog: Product Categories ───────────────────────────────────────
+
+export function useProductCategories() {
+  return useQuery({
+    queryKey: ["product-categories"],
+    queryFn: () => api.get<ListResponse<ProductCategory>>("/product-categories"),
+  });
+}
+
+export function useProductCategory(id: string | undefined) {
+  return useQuery({
+    queryKey: ["product-categories", id],
+    queryFn: () => api.get<ItemResponse<ProductCategory>>(`/product-categories/${id}`),
+    enabled: !!id,
+  });
+}
+
+export function useCreateProductCategory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { name: string; parent_id?: string; sort_order?: number }) =>
+      api.post<ItemResponse<ProductCategory>>("/product-categories", body),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["product-categories"] }); },
+  });
+}
+
+export function usePatchProductCategory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      patch,
+    }: {
+      id: string;
+      patch: Partial<{ name: string; parent_id: string | null; sort_order: number }>;
+    }) => api.patch<ItemResponse<ProductCategory>>(`/product-categories/${id}`, patch),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["product-categories"] }); },
+  });
+}
+
+export function useDeleteProductCategory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/product-categories/${id}`),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["product-categories"] }); },
+  });
+}
+
+// ── Catalog: Bundles ──────────────────────────────────────────────────
+
+export function useBundles() {
+  return useQuery({
+    queryKey: ["bundles"],
+    queryFn: () => api.get<ListResponse<Bundle>>("/bundles"),
+  });
+}
+
+export function useBundle(id: string | undefined) {
+  return useQuery({
+    queryKey: ["bundles", id],
+    queryFn: () => api.get<ItemResponse<Bundle>>(`/bundles/${id}`),
+    enabled: !!id,
+  });
+}
+
+export function useCreateBundle() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: BundleCreateInput) =>
+      api.post<ItemResponse<Bundle>>("/bundles", body),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["bundles"] }); },
+  });
+}
+
+export function usePatchBundle() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: Partial<BundleCreateInput> }) =>
+      api.patch<ItemResponse<Bundle>>(`/bundles/${id}`, patch),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["bundles"] });
+      qc.invalidateQueries({ queryKey: ["bundles", vars.id] });
+    },
+  });
+}
+
+export function useDeleteBundle() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/bundles/${id}`),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["bundles"] }); },
+  });
+}
+
+export function useAddBundleProduct() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ bundleId, productId }: { bundleId: string; productId: string }) =>
+      api.post<ItemResponse<BundleProduct>>(`/bundles/${bundleId}/products`, { product_id: productId }),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["bundles", vars.bundleId] });
+    },
+  });
+}
+
+export function useRemoveBundleProduct() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ bundleId, productId }: { bundleId: string; productId: string }) =>
+      api.delete(`/bundles/${bundleId}/products/${productId}`),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["bundles", vars.bundleId] });
+    },
+  });
+}
+
+// ── Catalog: Discounts ────────────────────────────────────────────────
+
+export function useDiscounts() {
+  return useQuery({
+    queryKey: ["discounts"],
+    queryFn: () => api.get<ListResponse<Discount>>("/discounts"),
+  });
+}
+
+export function useDiscount(id: string | undefined) {
+  return useQuery({
+    queryKey: ["discounts", id],
+    queryFn: () => api.get<ItemResponse<Discount>>(`/discounts/${id}`),
+    enabled: !!id,
+  });
+}
+
+export function useCreateDiscount() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: DiscountCreateInput) =>
+      api.post<ItemResponse<Discount>>("/discounts", body),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["discounts"] }); },
+  });
+}
+
+export function usePatchDiscount() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: Partial<DiscountCreateInput> }) =>
+      api.patch<ItemResponse<Discount>>(`/discounts/${id}`, patch),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["discounts"] });
+      qc.invalidateQueries({ queryKey: ["discounts", vars.id] });
+    },
+  });
+}
+
+export function useDeleteDiscount() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/discounts/${id}`),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["discounts"] }); },
+  });
+}
+
+// ── Catalog: Fees ─────────────────────────────────────────────────────
+
+export function useFees() {
+  return useQuery({
+    queryKey: ["fees"],
+    queryFn: () => api.get<ListResponse<Fee>>("/fees"),
+  });
+}
+
+export function useFee(id: string | undefined) {
+  return useQuery({
+    queryKey: ["fees", id],
+    queryFn: () => api.get<ItemResponse<Fee>>(`/fees/${id}`),
+    enabled: !!id,
+  });
+}
+
+export function useCreateFee() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: FeeCreateInput) =>
+      api.post<ItemResponse<Fee>>("/fees", body),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["fees"] }); },
+  });
+}
+
+export function usePatchFee() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: Partial<FeeCreateInput> }) =>
+      api.patch<ItemResponse<Fee>>(`/fees/${id}`, patch),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["fees"] });
+      qc.invalidateQueries({ queryKey: ["fees", vars.id] });
+    },
+  });
+}
+
+export function useDeleteFee() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/fees/${id}`),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["fees"] }); },
+  });
+}
+
+// ── Analytics ──────────────────────────────────────────────────────────
+
+export function useKpis(params: { from?: string; to?: string } = {}) {
+  const qs = new URLSearchParams();
+  if (params.from) qs.set("from", params.from);
+  if (params.to) qs.set("to", params.to);
+  const queryStr = qs.toString();
+  return useQuery({
+    queryKey: ["analytics", "kpis", queryStr],
+    queryFn: () =>
+      api.get<{ data: KpiSnapshot }>(`/analytics/kpis${queryStr ? "?" + queryStr : ""}`),
+    refetchInterval: 60_000,
+  });
+}
+
+export function useTrends(params: { days?: number } = {}) {
+  const days = params.days ?? 30;
+  return useQuery({
+    queryKey: ["analytics", "trends", days],
+    queryFn: () => api.get<{ data: TrendsResponse }>(`/analytics/trends?days=${days}`),
+    refetchInterval: 60_000,
   });
 }

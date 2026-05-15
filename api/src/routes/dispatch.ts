@@ -30,6 +30,12 @@ import {
   transitionDispatchSchema,
 } from "../schemas.js";
 import { actorFromRequest, requireOperator } from "../auth-guards.js";
+import {
+  checkTechnicianAvailability,
+  type WeeklyPatternRow,
+  type ExceptionRow,
+  type AssignmentRow,
+} from "../services/technician-availability.js";
 
 const DISPATCH_TRANSITIONS: Record<string, string[]> = {
   scheduled: ["en_route", "cancelled"],
@@ -55,25 +61,49 @@ export async function dispatchRoutes(app: FastifyInstance) {
     return r.rowCount === 0 ? null : r.rows[0];
   }
 
-  async function checkOverlap(
+  async function loadAvailability(
     technicianId: string,
-    start: string,
-    end: string,
-    excludeId?: string,
-  ): Promise<boolean> {
-    let sql = `
-      SELECT 1 FROM dispatch_assignment
-       WHERE technician_id = $1
-         AND status NOT IN ('cancelled', 'no_show')
-         AND scheduled_start < $3
-         AND scheduled_end   > $2`;
-    const params: any[] = [technicianId, start, end];
-    if (excludeId) {
-      sql += ` AND id != $4`;
-      params.push(excludeId);
+    windowStart: Date,
+    windowEnd: Date,
+    excludeAssignmentId?: string,
+  ) {
+    const patternRes = await db.query(
+      "SELECT weekday, start_time, end_time, effective_from, effective_until FROM technician_schedule WHERE technician_id = $1",
+      [technicianId],
+    );
+    const exceptRes = await db.query(
+      `SELECT kind, starts_at, ends_at FROM technician_schedule_exception
+        WHERE technician_id = $1 AND starts_at < $2 AND ends_at > $3`,
+      [technicianId, windowEnd, windowStart],
+    );
+    let assignSql = `SELECT scheduled_start, scheduled_end, status FROM dispatch_assignment
+      WHERE technician_id = $1 AND scheduled_start < $2 AND scheduled_end > $3`;
+    const assignParams: any[] = [technicianId, windowEnd, windowStart];
+    if (excludeAssignmentId) {
+      assignSql += " AND id != $4";
+      assignParams.push(excludeAssignmentId);
     }
-    const r = await db.query(sql, params);
-    return (r.rowCount ?? 0) > 0;
+    const assignRes = await db.query(assignSql, assignParams);
+
+    const weeklyPattern: WeeklyPatternRow[] = patternRes.rows.map((r: any) => ({
+      weekday: r.weekday,
+      startTime: r.start_time.slice(0, 5),
+      endTime: r.end_time.slice(0, 5),
+      effectiveFrom: new Date(r.effective_from),
+      effectiveUntil: r.effective_until ? new Date(r.effective_until) : null,
+    }));
+    const exceptions: ExceptionRow[] = exceptRes.rows.map((r: any) => ({
+      kind: r.kind,
+      startsAt: new Date(r.starts_at),
+      endsAt: new Date(r.ends_at),
+    }));
+    const existingAssignments: AssignmentRow[] = assignRes.rows.map((r: any) => ({
+      scheduledStart: new Date(r.scheduled_start),
+      scheduledEnd: new Date(r.scheduled_end),
+      status: r.status,
+    }));
+
+    return checkTechnicianAvailability({ windowStart, windowEnd, weeklyPattern, exceptions, existingAssignments });
   }
 
   async function writeAudit(
@@ -91,6 +121,44 @@ export async function dispatchRoutes(app: FastifyInstance) {
       [accountId, actorFromRequest(request), action, ticketId, JSON.stringify(details)],
     );
   }
+
+  // ── GET /dispatch/available-technicians ─────────────────────────────
+
+  app.get(
+    "/dispatch/available-technicians",
+    { onRequest: [authenticate] },
+    async (request, reply) => {
+      const q = request.query as any;
+      if (!q.start || !q.end) return reply.badRequest("start and end query params required");
+
+      const windowStart = new Date(q.start);
+      const windowEnd = new Date(q.end);
+      if (isNaN(windowStart.getTime()) || isNaN(windowEnd.getTime())) {
+        return reply.badRequest("Invalid start or end date");
+      }
+
+      let techSql = `SELECT * FROM technician WHERE status = $1`;
+      const techParams: any[] = [q.status ?? "active"];
+      let tidx = 2;
+      if (q.skill) { techSql += ` AND $${tidx++} = ANY(skills)`; techParams.push(q.skill); }
+      techSql += " ORDER BY last_name, first_name";
+      const techRes = await db.query(techSql, techParams);
+
+      const results = await Promise.all(
+        techRes.rows.map(async (tech: any) => {
+          const avail = await loadAvailability(tech.id, windowStart, windowEnd);
+          return {
+            technician_id: tech.id,
+            name: `${tech.first_name} ${tech.last_name}`,
+            available: avail.available,
+            reason: avail.available ? null : (avail as any).reason,
+            skills: tech.skills,
+          };
+        }),
+      );
+      return { data: results };
+    },
+  );
 
   // ── GET /dispatch -- board view ──────────────────────────────────────
 
@@ -147,15 +215,22 @@ export async function dispatchRoutes(app: FastifyInstance) {
       if (techRes.rowCount === 0) return reply.notFound("Technician not found");
       const tech = techRes.rows[0];
 
-      const overlapping = await checkOverlap(
+      const avail = await loadAvailability(
         body.technician_id,
-        body.scheduled_start,
-        body.scheduled_end,
+        new Date(body.scheduled_start),
+        new Date(body.scheduled_end),
       );
-      if (overlapping) {
-        return reply.code(409).send({
-          error: "Schedule conflict",
-          message: "Technician already has a conflicting assignment in that window",
+      if (!avail.available) {
+        const reason = (avail as any).reason as string;
+        if (reason === "already booked") {
+          return reply.code(409).send({
+            error: "Schedule conflict",
+            message: "Technician already has a conflicting assignment in that window",
+          });
+        }
+        return reply.code(422).send({
+          error: "Technician not available",
+          message: reason,
         });
       }
 
@@ -238,11 +313,23 @@ export async function dispatchRoutes(app: FastifyInstance) {
       const end = body.scheduled_end ?? existing.scheduled_end.toISOString();
 
       if (body.technician_id || body.scheduled_start || body.scheduled_end) {
-        const overlapping = await checkOverlap(technicianId, start, end, id);
-        if (overlapping) {
-          return reply.code(409).send({
-            error: "Schedule conflict",
-            message: "Technician already has a conflicting assignment in that window",
+        const avail = await loadAvailability(
+          technicianId,
+          new Date(start),
+          new Date(end),
+          id,
+        );
+        if (!avail.available) {
+          const reason = (avail as any).reason as string;
+          if (reason === "already booked") {
+            return reply.code(409).send({
+              error: "Schedule conflict",
+              message: "Technician already has a conflicting assignment in that window",
+            });
+          }
+          return reply.code(422).send({
+            error: "Technician not available",
+            message: reason,
           });
         }
       }

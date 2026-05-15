@@ -1,7 +1,6 @@
-import { defineConfig } from "vite";
-import react from "@vitejs/plugin-react";
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 /// <reference types="vitest" />
+import { defineConfig } from "vitest/config";
+import react from "@vitejs/plugin-react";
 
 // Vite config for the Conduit admin UI.
 //

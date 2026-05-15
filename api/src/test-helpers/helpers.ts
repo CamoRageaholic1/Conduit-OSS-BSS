@@ -68,6 +68,8 @@ export async function closeTestApp(
 export async function resetDb(db: Pool): Promise<void> {
   await db.query(`
     TRUNCATE
+      technician_schedule_exception,
+      technician_schedule,
       dispatch_assignment,
       technician,
       ticket_comment,
@@ -87,6 +89,12 @@ export async function resetDb(db: Pool): Promise<void> {
       account,
       service_location,
       property,
+      bundle_product,
+      bundle,
+      discount,
+      fee,
+      product,
+      product_category,
       app_user
     RESTART IDENTITY CASCADE
   `);

@@ -306,6 +306,50 @@ export interface DispatchCreateInput {
   notes?: string;
 }
 
+// Technician scheduling
+
+export type ScheduleExceptionKind =
+  | "pto"
+  | "sick"
+  | "training"
+  | "on_call"
+  | "extra_shift"
+  | "unavailable";
+
+export interface WeeklySlot {
+  id: string;
+  technician_id: string;
+  weekday: number;
+  start_time: string;
+  end_time: string;
+  effective_from: string;
+  effective_until: string | null;
+}
+
+export interface ScheduleException {
+  id: string;
+  technician_id: string;
+  kind: ScheduleExceptionKind;
+  starts_at: string;
+  ends_at: string;
+  notes: string | null;
+  created_by: string;
+  created_at: string;
+}
+
+export interface TechnicianSchedule {
+  weekly_pattern: WeeklySlot[];
+  exceptions: ScheduleException[];
+}
+
+export interface AvailableTechnician {
+  technician_id: string;
+  name: string;
+  available: boolean;
+  reason: string | null;
+  skills: string[];
+}
+
 // Activity log entries
 export interface ActivityEvent {
   id: string;
@@ -338,6 +382,152 @@ export interface PaymentMethod {
   last4: string | undefined;
   exp_month: number | undefined;
   exp_year: number | undefined;
+}
+
+// ── Catalog ──────────────────────────────────────────────────────────
+
+export type BillingPeriod = "monthly" | "annual" | "one_time";
+export type DiscountKind = "percentage" | "fixed_cents";
+
+export interface ProductCategory {
+  id: string;
+  name: string;
+  parent_id: string | null;
+  sort_order: number;
+  created_at: string;
+}
+
+export interface Product {
+  id: string;
+  category_id: string | null;
+  category_name: string | null;
+  name: string;
+  description: string | null;
+  sku: string | null;
+  price_cents: number;
+  price_currency: string;
+  billing_period: BillingPeriod;
+  is_active: boolean;
+  available_from: string | null;
+  available_until: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BundleProduct {
+  bundle_id: string;
+  product_id: string;
+  product_name: string;
+  price_cents: number;
+  billing_period: BillingPeriod;
+}
+
+export interface Bundle {
+  id: string;
+  name: string;
+  description: string | null;
+  discount_pct: number | null;
+  is_active: boolean;
+  product_count?: number;
+  products?: BundleProduct[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Discount {
+  id: string;
+  name: string;
+  description: string | null;
+  discount_type: DiscountKind;
+  value: number;
+  max_months: number | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Fee {
+  id: string;
+  name: string;
+  description: string | null;
+  fee_type: string;
+  amount_cents: number;
+  is_taxable: boolean;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProductCreateInput {
+  name: string;
+  description?: string;
+  category_id?: string;
+  sku?: string;
+  price_cents: number;
+  billing_period?: BillingPeriod;
+  is_active?: boolean;
+}
+
+export interface BundleCreateInput {
+  name: string;
+  description?: string;
+  discount_pct?: number;
+  is_active?: boolean;
+}
+
+export interface DiscountCreateInput {
+  name: string;
+  description?: string;
+  discount_type: DiscountKind;
+  value: number;
+  max_months?: number;
+  is_active?: boolean;
+}
+
+export interface FeeCreateInput {
+  name: string;
+  description?: string;
+  fee_type: string;
+  amount_cents: number;
+  is_taxable?: boolean;
+  is_active?: boolean;
+}
+
+// ── Analytics ────────────────────────────────────────────────────────
+
+export interface MrrTrendPoint {
+  date: string;
+  mrr_cents: number;
+}
+
+export interface TicketVolumePoint {
+  date: string;
+  opened: number;
+  resolved: number;
+}
+
+export interface OpenTicketsByPriority {
+  urgent: number;
+  high: number;
+  normal: number;
+  low: number;
+}
+
+export interface KpiSnapshot {
+  mrr: number;
+  active_customers: number;
+  arpu: number;
+  churn_rate: number;
+  sla_hit_rate: number;
+  dunning_conversion: number;
+  days_to_activate: number;
+  dispatch_completion_rate: number;
+  open_tickets_by_priority: OpenTicketsByPriority;
+}
+
+export interface TrendsResponse {
+  mrr_trend: MrrTrendPoint[];
+  ticket_volume_trend: TicketVolumePoint[];
 }
 
 // Subscriptions returned by GET /subscriptions?account_id=

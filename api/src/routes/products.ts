@@ -1,117 +1,134 @@
 import { FastifyInstance } from "fastify";
 
-import { requireOperator } from "../auth-guards.js";
+import { actorFromRequest, requireOperator } from "../auth-guards.js";
+import { createProductSchema, patchProductSchema } from "../schemas.js";
 
 export async function productRoutes(app: FastifyInstance) {
   const db = (app as any).db;
   const authenticate = (app as any).authenticate;
 
   app.get("/products", { onRequest: [authenticate] }, async (request) => {
-    const { category_id, active, limit = 50, offset = 0 } = request.query as any;
-
-    let query = "SELECT p.*, pc.name as category_name FROM product p LEFT JOIN product_category pc ON p.category_id = pc.id WHERE 1=1";
+    const { category_id, is_active, limit = 50, offset = 0 } = request.query as any;
+    let sql =
+      "SELECT p.*, pc.name AS category_name FROM product p LEFT JOIN product_category pc ON p.category_id = pc.id WHERE 1=1";
     const params: any[] = [];
     let idx = 1;
-
-    if (category_id) {
-      query += ` AND p.category_id = $${idx++}`;
-      params.push(category_id);
-    }
-    if (active !== undefined) {
-      query += ` AND p.is_active = $${idx++}`;
-      params.push(active === "true");
-    }
-
-    query += ` ORDER BY p.name ASC LIMIT $${idx++} OFFSET $${idx++}`;
+    if (category_id) { sql += ` AND p.category_id = $${idx++}`; params.push(category_id); }
+    if (is_active !== undefined) { sql += ` AND p.is_active = $${idx++}`; params.push(is_active === "true"); }
+    sql += ` ORDER BY p.name ASC LIMIT $${idx++} OFFSET $${idx++}`;
     params.push(limit, offset);
-
-    const result = await db.query(query, params);
-    return { data: result.rows, count: result.rowCount };
+    const r = await db.query(sql, params);
+    return { data: r.rows, count: r.rowCount };
   });
+
+  app.post(
+    "/products",
+    { schema: createProductSchema, onRequest: [authenticate, requireOperator] },
+    async (request, reply) => {
+      const body = request.body as any;
+      const r = await db.query(
+        `INSERT INTO product
+           (name, description, category_id, sku, price_cents, billing_period, is_active)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+        [
+          body.name,
+          body.description ?? null,
+          body.category_id ?? null,
+          body.sku ?? null,
+          body.price_cents,
+          body.billing_period ?? "monthly",
+          body.is_active ?? true,
+        ],
+      );
+      await db.query(
+        `INSERT INTO activity (account_id, actor, action, entity_type, entity_id, details)
+         VALUES (NULL, $1, 'create_product', 'product', $2, $3)`,
+        [actorFromRequest(request), r.rows[0].id, JSON.stringify({ name: body.name })],
+      );
+      return reply.status(201).send({ data: r.rows[0] });
+    },
+  );
 
   app.get("/products/:id", { onRequest: [authenticate] }, async (request, reply) => {
     const { id } = request.params as any;
-
-    const result = await db.query(
-      `SELECT p.*,
-              pc.name as category_name,
-              json_agg(DISTINCT jsonb_build_object(
-                'id', d.id, 'name', d.name, 'type', d.discount_type,
-                'value', d.value_cents
-              )) FILTER (WHERE d.id IS NOT NULL) AS available_discounts,
-              json_agg(DISTINCT jsonb_build_object(
-                'id', f.id, 'name', f.name, 'amount', f.amount_cents,
-                'recurring', f.is_recurring
-              )) FILTER (WHERE f.id IS NOT NULL) AS fees
-       FROM product p
-       LEFT JOIN product_category pc ON p.category_id = pc.id
-       LEFT JOIN discount d ON d.product_id = p.id AND d.is_active = true
-       LEFT JOIN fee f ON f.product_id = p.id AND f.is_active = true
-       WHERE p.id = $1
-       GROUP BY p.id, pc.name`,
-      [id]
+    const r = await db.query(
+      `SELECT p.*, pc.name AS category_name
+         FROM product p
+         LEFT JOIN product_category pc ON p.category_id = pc.id
+        WHERE p.id = $1`,
+      [id],
     );
-
-    if (result.rowCount === 0) return reply.notFound("Product not found");
-    return { data: result.rows[0] };
+    if (r.rowCount === 0) return reply.notFound("Product not found");
+    return { data: r.rows[0] };
   });
 
-  app.post("/products", { onRequest: [authenticate, requireOperator] }, async (request, reply) => {
-    const { name, description, category_id, price_cents, billing_period } =
-      request.body as any;
+  app.patch(
+    "/products/:id",
+    { schema: patchProductSchema, onRequest: [authenticate, requireOperator] },
+    async (request, reply) => {
+      const { id } = request.params as any;
+      const body = request.body as any;
+      const sets: string[] = [];
+      const params: any[] = [];
+      let idx = 1;
+      for (const field of [
+        "name", "description", "category_id", "sku",
+        "price_cents", "billing_period", "is_active",
+      ]) {
+        if (body[field] !== undefined) {
+          sets.push(`${field} = $${idx++}`);
+          params.push(body[field]);
+        }
+      }
+      if (sets.length === 0) return reply.badRequest("No fields to update");
+      sets.push("updated_at = now()");
+      params.push(id);
+      const r = await db.query(
+        `UPDATE product SET ${sets.join(", ")} WHERE id = $${idx} RETURNING *`,
+        params,
+      );
+      if (r.rowCount === 0) return reply.notFound("Product not found");
+      await db.query(
+        `INSERT INTO activity (account_id, actor, action, entity_type, entity_id, details)
+         VALUES (NULL, $1, 'update_product', 'product', $2, $3)`,
+        [actorFromRequest(request), id, JSON.stringify(body)],
+      );
+      return { data: r.rows[0] };
+    },
+  );
 
-    const result = await db.query(
-      `INSERT INTO product (name, description, category_id, price_cents, billing_period)
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING *`,
-      [name, description, category_id, price_cents, billing_period || "monthly"]
-    );
-
-    return reply.status(201).send({ data: result.rows[0] });
-  });
-
-  app.patch("/products/:id", { onRequest: [authenticate, requireOperator] }, async (request, reply) => {
-    const { id } = request.params as any;
-    const { name, description, price_cents, is_active } = request.body as any;
-
-    const sets: string[] = [];
-    const params: any[] = [];
-    let idx = 1;
-
-    if (name !== undefined) { sets.push(`name = $${idx++}`); params.push(name); }
-    if (description !== undefined) { sets.push(`description = $${idx++}`); params.push(description); }
-    if (price_cents !== undefined) { sets.push(`price_cents = $${idx++}`); params.push(price_cents); }
-    if (is_active !== undefined) { sets.push(`is_active = $${idx++}`); params.push(is_active); }
-
-    if (sets.length === 0) return reply.badRequest("No fields to update");
-
-    sets.push("updated_at = NOW()");
-    params.push(id);
-
-    const result = await db.query(
-      `UPDATE product SET ${sets.join(", ")} WHERE id = $${idx} RETURNING *`,
-      params
-    );
-
-    if (result.rowCount === 0) return reply.notFound("Product not found");
-    return { data: result.rows[0] };
-  });
-
-  app.get("/product-categories", { onRequest: [authenticate] }, async () => {
-    const result = await db.query(
-      "SELECT * FROM product_category ORDER BY name ASC"
-    );
-    return { data: result.rows };
-  });
-
-  app.post("/product-categories", { onRequest: [authenticate, requireOperator] }, async (request, reply) => {
-    const { name, description, parent_id } = request.body as any;
-    const result = await db.query(
-      `INSERT INTO product_category (name, description, parent_id)
-       VALUES ($1, $2, $3)
-       RETURNING *`,
-      [name, description, parent_id]
-    );
-    return reply.status(201).send({ data: result.rows[0] });
-  });
+  app.delete(
+    "/products/:id",
+    { onRequest: [authenticate, requireOperator] },
+    async (request, reply) => {
+      const { id } = request.params as any;
+      const { hard } = request.query as any;
+      if (hard === "true") {
+        const subs = await db.query(
+          "SELECT id FROM subscription WHERE product_id = $1 LIMIT 1",
+          [id],
+        );
+        if (subs.rowCount > 0) {
+          return reply.code(409).send({
+            error: "Conflict",
+            message: "Product has subscriptions; cannot hard-delete",
+          });
+        }
+        const r = await db.query("DELETE FROM product WHERE id = $1 RETURNING id", [id]);
+        if (r.rowCount === 0) return reply.notFound("Product not found");
+        return { data: { id } };
+      }
+      const r = await db.query(
+        "UPDATE product SET is_active = false, updated_at = now() WHERE id = $1 RETURNING *",
+        [id],
+      );
+      if (r.rowCount === 0) return reply.notFound("Product not found");
+      await db.query(
+        `INSERT INTO activity (account_id, actor, action, entity_type, entity_id, details)
+         VALUES (NULL, $1, 'deactivate_product', 'product', $2, $3)`,
+        [actorFromRequest(request), id, JSON.stringify({})],
+      );
+      return { data: r.rows[0] };
+    },
+  );
 }

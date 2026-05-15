@@ -320,6 +320,277 @@ export const transitionDispatchSchema = {
   params: { type: "object", required: ["id"], properties: { id: uuid } },
 } as const;
 
+// Technician schedule
+
+const scheduleExceptionKind = {
+  type: "string",
+  enum: ["pto", "sick", "training", "on_call", "extra_shift", "unavailable"],
+} as const;
+
+const hhmmPattern = { type: "string", pattern: "^([01]\\d|2[0-3]):[0-5]\\d$" } as const;
+
+export const putWeeklyPatternSchema = {
+  body: {
+    type: "object",
+    required: ["weekly_pattern"],
+    additionalProperties: false,
+    properties: {
+      weekly_pattern: {
+        type: "array",
+        items: {
+          type: "object",
+          required: ["weekday", "start_time", "end_time"],
+          additionalProperties: false,
+          properties: {
+            weekday: { type: "integer", minimum: 0, maximum: 6 },
+            start_time: hhmmPattern,
+            end_time: hhmmPattern,
+            effective_from: { type: "string", format: "date" },
+            effective_until: { oneOf: [{ type: "string", format: "date" }, { type: "null" }] },
+          },
+        },
+      },
+    },
+  },
+  params: { type: "object", required: ["id"], properties: { id: uuid } },
+} as const;
+
+export const createScheduleExceptionSchema = {
+  body: {
+    type: "object",
+    required: ["kind", "starts_at", "ends_at"],
+    additionalProperties: false,
+    properties: {
+      kind: scheduleExceptionKind,
+      starts_at: { type: "string", format: "date-time" },
+      ends_at: { type: "string", format: "date-time" },
+      notes: { type: "string", maxLength: 2000 },
+    },
+  },
+  params: { type: "object", required: ["id"], properties: { id: uuid } },
+} as const;
+
+export const patchScheduleExceptionSchema = {
+  body: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      kind: scheduleExceptionKind,
+      starts_at: { type: "string", format: "date-time" },
+      ends_at: { type: "string", format: "date-time" },
+      notes: { oneOf: [{ type: "string", maxLength: 2000 }, { type: "null" }] },
+    },
+  },
+  params: { type: "object", required: ["exId"], properties: { exId: uuid } },
+} as const;
+
+// ── Catalog: Products ─────────────────────────────────────────────────
+
+const billingPeriod = {
+  type: "string",
+  enum: ["monthly", "annual", "one_time"],
+} as const;
+
+export const createProductSchema = {
+  body: {
+    type: "object",
+    required: ["name", "price_cents"],
+    additionalProperties: false,
+    properties: {
+      name: { type: "string", minLength: 1, maxLength: 200 },
+      description: { type: "string", maxLength: 2000 },
+      category_id: uuid,
+      sku: { type: "string", maxLength: 100 },
+      price_cents: { type: "integer", minimum: 0 },
+      billing_period: billingPeriod,
+      is_active: { type: "boolean" },
+    },
+  },
+} as const;
+
+export const patchProductSchema = {
+  body: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      name: { type: "string", minLength: 1, maxLength: 200 },
+      description: { oneOf: [{ type: "string", maxLength: 2000 }, { type: "null" }] },
+      category_id: { oneOf: [uuid, { type: "null" }] },
+      sku: { oneOf: [{ type: "string", maxLength: 100 }, { type: "null" }] },
+      price_cents: { type: "integer", minimum: 0 },
+      billing_period: billingPeriod,
+      is_active: { type: "boolean" },
+    },
+  },
+  params: { type: "object", required: ["id"], properties: { id: uuid } },
+} as const;
+
+// ── Catalog: Product Categories ───────────────────────────────────────
+
+export const createProductCategorySchema = {
+  body: {
+    type: "object",
+    required: ["name"],
+    additionalProperties: false,
+    properties: {
+      name: { type: "string", minLength: 1, maxLength: 100 },
+      parent_id: uuid,
+      sort_order: { type: "integer", minimum: 0 },
+    },
+  },
+} as const;
+
+export const patchProductCategorySchema = {
+  body: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      name: { type: "string", minLength: 1, maxLength: 100 },
+      parent_id: { oneOf: [uuid, { type: "null" }] },
+      sort_order: { type: "integer", minimum: 0 },
+    },
+  },
+  params: { type: "object", required: ["id"], properties: { id: uuid } },
+} as const;
+
+// ── Catalog: Bundles ──────────────────────────────────────────────────
+
+export const createBundleSchema = {
+  body: {
+    type: "object",
+    required: ["name"],
+    additionalProperties: false,
+    properties: {
+      name: { type: "string", minLength: 1, maxLength: 200 },
+      description: { type: "string", maxLength: 2000 },
+      discount_pct: { type: "number", minimum: 0, maximum: 100 },
+      is_active: { type: "boolean" },
+    },
+  },
+} as const;
+
+export const patchBundleSchema = {
+  body: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      name: { type: "string", minLength: 1, maxLength: 200 },
+      description: { oneOf: [{ type: "string", maxLength: 2000 }, { type: "null" }] },
+      discount_pct: { oneOf: [{ type: "number", minimum: 0, maximum: 100 }, { type: "null" }] },
+      is_active: { type: "boolean" },
+    },
+  },
+  params: { type: "object", required: ["id"], properties: { id: uuid } },
+} as const;
+
+export const addBundleProductSchema = {
+  body: {
+    type: "object",
+    required: ["product_id"],
+    additionalProperties: false,
+    properties: {
+      product_id: uuid,
+    },
+  },
+  params: { type: "object", required: ["id"], properties: { id: uuid } },
+} as const;
+
+// ── Catalog: Discounts ────────────────────────────────────────────────
+
+const discountType = {
+  type: "string",
+  enum: ["percentage", "fixed_cents"],
+} as const;
+
+export const createDiscountSchema = {
+  body: {
+    type: "object",
+    required: ["name", "discount_type", "value"],
+    additionalProperties: false,
+    properties: {
+      name: { type: "string", minLength: 1, maxLength: 200 },
+      description: { type: "string", maxLength: 2000 },
+      discount_type: discountType,
+      value: { type: "number", minimum: 0 },
+      max_months: { type: "integer", minimum: 1 },
+      is_active: { type: "boolean" },
+    },
+  },
+} as const;
+
+export const patchDiscountSchema = {
+  body: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      name: { type: "string", minLength: 1, maxLength: 200 },
+      description: { oneOf: [{ type: "string", maxLength: 2000 }, { type: "null" }] },
+      discount_type: discountType,
+      value: { type: "number", minimum: 0 },
+      max_months: { oneOf: [{ type: "integer", minimum: 1 }, { type: "null" }] },
+      is_active: { type: "boolean" },
+    },
+  },
+  params: { type: "object", required: ["id"], properties: { id: uuid } },
+} as const;
+
+// ── Catalog: Fees ─────────────────────────────────────────────────────
+
+export const createFeeSchema = {
+  body: {
+    type: "object",
+    required: ["name", "fee_type", "amount_cents"],
+    additionalProperties: false,
+    properties: {
+      name: { type: "string", minLength: 1, maxLength: 200 },
+      description: { type: "string", maxLength: 2000 },
+      fee_type: { type: "string", minLength: 1, maxLength: 50 },
+      amount_cents: { type: "integer", minimum: 0 },
+      is_taxable: { type: "boolean" },
+      is_active: { type: "boolean" },
+    },
+  },
+} as const;
+
+export const patchFeeSchema = {
+  body: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      name: { type: "string", minLength: 1, maxLength: 200 },
+      description: { oneOf: [{ type: "string", maxLength: 2000 }, { type: "null" }] },
+      fee_type: { type: "string", minLength: 1, maxLength: 50 },
+      amount_cents: { type: "integer", minimum: 0 },
+      is_taxable: { type: "boolean" },
+      is_active: { type: "boolean" },
+    },
+  },
+  params: { type: "object", required: ["id"], properties: { id: uuid } },
+} as const;
+
+// ── Analytics ─────────────────────────────────────────────────────────
+
+export const analyticsKpisQuerySchema = {
+  querystring: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      from: { type: "string", format: "date" },
+      to: { type: "string", format: "date" },
+    },
+  },
+} as const;
+
+export const analyticsTrendsQuerySchema = {
+  querystring: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      days: { type: "integer", minimum: 1, maximum: 365 },
+    },
+  },
+} as const;
+
 // Subscription create (POST /subscriptions)
 export const createSubscriptionSchema = {
   body: {
