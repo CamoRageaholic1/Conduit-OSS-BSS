@@ -677,3 +677,82 @@ export const promoteToIncidentSchema = {
   },
   params: { type: "object", required: ["id"], properties: { id: uuid } },
 } as const;
+
+// ── Customer portal schemas ───────────────────────────────────────────
+
+export const customerLoginSchema = {
+  body: {
+    type: "object",
+    required: ["email", "password"],
+    additionalProperties: false,
+    properties: {
+      email: { type: "string", format: "email" },
+      password: { type: "string", minLength: 1 },
+    },
+  },
+} as const;
+
+export const customerChangePasswordSchema = {
+  body: {
+    type: "object",
+    required: ["current_password", "new_password"],
+    additionalProperties: false,
+    properties: {
+      current_password: { type: "string", minLength: 1 },
+      new_password: { type: "string", minLength: 8 },
+    },
+  },
+} as const;
+
+export const customerRequestResetSchema = {
+  body: {
+    type: "object",
+    required: ["email"],
+    additionalProperties: false,
+    properties: {
+      email: { type: "string", format: "email" },
+    },
+  },
+} as const;
+
+export const customerResetPasswordSchema = {
+  body: {
+    type: "object",
+    required: ["token", "new_password"],
+    additionalProperties: false,
+    properties: {
+      token: { type: "string", minLength: 1 },
+      new_password: { type: "string", minLength: 8 },
+    },
+  },
+} as const;
+
+export const customerCreateTicketSchema = {
+  body: {
+    type: "object",
+    required: ["type", "subject"],
+    additionalProperties: false,
+    properties: {
+      type: { type: "string", enum: ["support", "billing_question", "outage_report"] },
+      subject: { type: "string", minLength: 1, maxLength: 200 },
+      description: { type: "string", maxLength: 5000 },
+      priority: { type: "string", enum: ["low", "normal", "high"] },
+    },
+  },
+} as const;
+
+export const customerAddCommentSchema = {
+  body: {
+    type: "object",
+    required: ["body"],
+    additionalProperties: false,
+    properties: {
+      body: { type: "string", minLength: 1, maxLength: 5000 },
+    },
+  },
+  params: {
+    type: "object",
+    required: ["id"],
+    properties: { id: uuid },
+  },
+} as const;

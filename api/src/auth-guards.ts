@@ -15,11 +15,22 @@
  *
  * Convenience: `requireOperator` and `requireAdmin` cover the two
  * most common levels.
+ *
+ * requireCustomer enforces role === 'customer' and attaches
+ * request.customerAccountId for use in downstream handlers.
  */
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 
 import { hasRole, type Role, type JwtPayload } from "./services/auth.js";
+import type { CustomerJwtPayload } from "./services/customer-auth.js";
+
+// Module augmentation so handlers can type-safely read customerAccountId.
+declare module "fastify" {
+  interface FastifyRequest {
+    customerAccountId?: string;
+  }
+}
 
 export function requireRole(required: Role) {
   return async function (request: FastifyRequest, reply: FastifyReply) {
@@ -35,6 +46,22 @@ export function requireRole(required: Role) {
 
 export const requireOperator = requireRole("operator");
 export const requireAdmin = requireRole("admin");
+
+/**
+ * Attaches request.customerAccountId for downstream handlers.
+ * Returns 403 if the token is not a customer token.
+ */
+export async function requireCustomer(
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<void> {
+  const payload = (request as FastifyRequest & { user?: CustomerJwtPayload }).user;
+  if (!payload) return reply.unauthorized("Not authenticated");
+  if (payload.role !== "customer") {
+    return reply.forbidden("Customer token required");
+  }
+  request.customerAccountId = payload.account_id;
+}
 
 /**
  * Helper for activity-log writes: pulls a stable "actor" string from
