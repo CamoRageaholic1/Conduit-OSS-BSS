@@ -24,6 +24,7 @@ from src.activities.provisioning_activities import (
     resolve_provisioning_run,
     send_welcome_email,
 )
+from src.activities.ticket_activities import open_ticket_for_workflow
 from src.workflows.provisioning import ProvisioningInput, ProvisioningWorkflow
 
 PROVISIONING_ACTIVITIES = [
@@ -34,6 +35,10 @@ PROVISIONING_ACTIVITIES = [
     mark_account_active,
     record_provisioning_stage,
     resolve_provisioning_run,
+    # Phase 5.5: ProvisioningWorkflow now opens an install_request ticket
+    # after the Calix activation hand-off. Test workers must register the
+    # activity or the workflow fails with NotFoundError.
+    open_ticket_for_workflow,
 ]
 
 
