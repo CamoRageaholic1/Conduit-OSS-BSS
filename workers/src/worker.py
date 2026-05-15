@@ -20,6 +20,7 @@ from src.workflows.gaiia_sync import GaiiaSyncWorkflow
 from src.workflows.billing_cycle import BillingCycleWorkflow
 from src.workflows.dunning import DunningWorkflow
 from src.workflows.provisioning import ProvisioningWorkflow
+from src.workflows.sla_monitor import SlaMonitorWorkflow
 from src.activities.greet import say_hello, check_database
 from src.activities.gaiia_sync_activities import (
     fetch_gaiia_accounts,
@@ -58,6 +59,10 @@ from src.activities.provisioning_activities import (
     record_provisioning_stage,
     resolve_provisioning_run,
 )
+from src.activities.sla_activities import (
+    check_ticket_state,
+    record_sla_breach,
+)
 
 # ── Config ──────────────────────────────────────
 TEMPORAL_ADDRESS = os.environ.get("TEMPORAL_ADDRESS", "temporal:7233")
@@ -85,6 +90,7 @@ async def main():
             BillingCycleWorkflow,
             DunningWorkflow,
             ProvisioningWorkflow,
+            SlaMonitorWorkflow,
         ],
         activities=[
             # Hello world
@@ -123,6 +129,9 @@ async def main():
             mark_account_active,
             record_provisioning_stage,
             resolve_provisioning_run,
+            # SLA monitor
+            check_ticket_state,
+            record_sla_breach,
         ],
     )
 

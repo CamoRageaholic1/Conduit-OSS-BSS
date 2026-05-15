@@ -29,6 +29,7 @@
  */
 
 import { FastifyInstance } from "fastify";
+import { Client, WorkflowNotFoundError } from "@temporalio/client";
 
 import {
   addTicketCommentSchema,
@@ -37,6 +38,9 @@ import {
   transitionTicketSchema,
 } from "../schemas.js";
 import { actorFromRequest, requireOperator } from "../auth-guards.js";
+
+const TASK_QUEUE = "conduit-main";
+const slaWorkflowId = (ticketId: string) => `sla-${ticketId}`;
 
 // SLA defaults per priority+type. The base is priority-driven; "outage"
 // and "install_request" override response time for urgency. Stored on
@@ -75,6 +79,7 @@ const VALID_TRANSITIONS: Record<string, string[]> = {
 export async function ticketRoutes(app: FastifyInstance) {
   const db = (app as any).db;
   const authenticate = (app as any).authenticate;
+  const temporal: Client | undefined = (app as any).temporal;
 
   // ── Helpers ─────────────────────────────────
 
@@ -166,6 +171,29 @@ export async function ticketRoutes(app: FastifyInstance) {
         priority,
         source: body.source,
       });
+
+      // Kick off the SLA monitor. Workflow ID is deterministic per ticket,
+      // so a re-create attempt is a no-op. Best-effort: if Temporal is
+      // unreachable we still return the ticket -- operators don't lose
+      // work over the alert subsystem being down.
+      if (temporal) {
+        try {
+          await temporal.workflow.start("SlaMonitorWorkflow", {
+            taskQueue: TASK_QUEUE,
+            workflowId: slaWorkflowId(ticket.id),
+            args: [{
+              ticket_id: ticket.id,
+              response_due: ticket.sla_response_due.toISOString(),
+              resolution_due: ticket.sla_resolution_due.toISOString(),
+            }],
+          });
+        } catch (err: any) {
+          if (err.name !== "WorkflowExecutionAlreadyStartedError") {
+            app.log.warn(`Failed to start SLA workflow for ticket ${ticket.id}: ${err.message}`);
+          }
+        }
+      }
+
       return reply.status(201).send({ data: ticket });
     },
   );
@@ -337,6 +365,21 @@ export async function ticketRoutes(app: FastifyInstance) {
         from: existing.status,
         to,
       });
+
+      // Short-circuit the SLA monitor when the ticket reaches a terminal
+      // state. Safe to fire on any transition -- the workflow's
+      // wait_condition only acts on the resolved flag, ignored otherwise.
+      if (temporal && (to === "resolved" || to === "closed")) {
+        try {
+          const handle = temporal.workflow.getHandle(slaWorkflowId(id));
+          await handle.signal("ticket_resolved");
+        } catch (err: any) {
+          if (!(err instanceof WorkflowNotFoundError)) {
+            app.log.warn(`Failed to signal SLA workflow for ${id}: ${err.message}`);
+          }
+        }
+      }
+
       return { data: r.rows[0] };
     },
   );
