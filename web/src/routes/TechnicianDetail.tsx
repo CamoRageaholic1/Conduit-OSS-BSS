@@ -1,12 +1,27 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
-import { useTechnician, usePatchTechnician } from "../api/hooks";
-import type { DispatchAssignment, TechnicianStatus } from "../api/types";
+import {
+  useCreateException,
+  useDeleteException,
+  useTechnician,
+  useTechnicianSchedule,
+  useUpdateWeeklyPattern,
+  usePatchTechnician,
+  type WeeklyPatternInput,
+} from "../api/hooks";
+import type {
+  DispatchAssignment,
+  ScheduleException,
+  ScheduleExceptionKind,
+  TechnicianStatus,
+  WeeklySlot,
+} from "../api/types";
 
 export function TechnicianDetail() {
   const { id } = useParams<{ id: string }>();
   const { data, isLoading, error } = useTechnician(id);
+  const scheduleData = useTechnicianSchedule(id);
   const patch = usePatchTechnician();
   const [editing, setEditing] = useState(false);
 
@@ -61,6 +76,18 @@ export function TechnicianDetail() {
       ) : (
         <AssignmentList assignments={t.assignments} />
       )}
+
+      <div style={{ marginTop: "1.5rem" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
+          <h2 style={{ margin: 0 }}>Work Schedule</h2>
+          <Link to={`/technicians/${id}/calendar`} className="small">View calendar</Link>
+        </div>
+        <SchedulePanel
+          techId={id!}
+          schedule={scheduleData.data?.data ?? null}
+          isLoading={scheduleData.isLoading}
+        />
+      </div>
     </div>
   );
 }
@@ -182,6 +209,178 @@ function AssignmentList({ assignments }: { assignments: DispatchAssignment[] }) 
         ))}
       </tbody>
     </table>
+  );
+}
+
+// ── Schedule panel ────────────────────────────────────────────────────
+
+const WEEKDAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+interface SchedulePanelProps {
+  techId: string;
+  schedule: { weekly_pattern: WeeklySlot[]; exceptions: ScheduleException[] } | null;
+  isLoading: boolean;
+}
+
+function SchedulePanel({ techId, schedule, isLoading }: SchedulePanelProps) {
+  const updatePattern = useUpdateWeeklyPattern();
+  const createException = useCreateException();
+  const deleteException = useDeleteException();
+
+  type DayState = { enabled: boolean; start: string; end: string };
+  const initDays = (): DayState[] =>
+    WEEKDAY_NAMES.map((_, wd) => {
+      const row = schedule?.weekly_pattern.find((r) => r.weekday === wd);
+      return row
+        ? { enabled: true, start: row.start_time.slice(0, 5), end: row.end_time.slice(0, 5) }
+        : { enabled: false, start: "08:00", end: "17:00" };
+    });
+
+  const [days, setDays] = useState<DayState[]>(() => initDays());
+  const [showExForm, setShowExForm] = useState(false);
+  const [exForm, setExForm] = useState<{
+    kind: ScheduleExceptionKind;
+    starts_at: string;
+    ends_at: string;
+    notes: string;
+  }>({ kind: "pto", starts_at: "", ends_at: "", notes: "" });
+
+  const onSavePattern = () => {
+    const weekly_pattern = days
+      .map((d, wd) =>
+        d.enabled ? { weekday: wd, start_time: d.start, end_time: d.end } : null,
+      )
+      .filter(Boolean) as WeeklyPatternInput[];
+    updatePattern.mutate({ techId, weekly_pattern });
+  };
+
+  const onAddException = (e: React.FormEvent) => {
+    e.preventDefault();
+    createException.mutate(
+      { techId, body: { ...exForm, notes: exForm.notes || undefined } },
+      { onSuccess: () => { setShowExForm(false); setExForm({ kind: "pto", starts_at: "", ends_at: "", notes: "" }); } },
+    );
+  };
+
+  if (isLoading) return <p className="muted">Loading schedule...</p>;
+
+  return (
+    <div>
+      <h3>Weekly pattern</h3>
+      <div className="schedule-editor">
+        {WEEKDAY_NAMES.map((name, wd) => (
+          <div key={wd} className="schedule-day-row">
+            <label className="checkbox" style={{ width: "3rem" }}>
+              <input
+                type="checkbox"
+                checked={days[wd].enabled}
+                onChange={(e) => setDays((d) => d.map((r, i) => i === wd ? { ...r, enabled: e.target.checked } : r))}
+              />
+              {name}
+            </label>
+            {days[wd].enabled ? (
+              <>
+                <input
+                  type="time"
+                  value={days[wd].start}
+                  onChange={(e) => setDays((d) => d.map((r, i) => i === wd ? { ...r, start: e.target.value } : r))}
+                />
+                <span className="muted small">to</span>
+                <input
+                  type="time"
+                  value={days[wd].end}
+                  onChange={(e) => setDays((d) => d.map((r, i) => i === wd ? { ...r, end: e.target.value } : r))}
+                />
+              </>
+            ) : (
+              <span className="muted small">Off</span>
+            )}
+          </div>
+        ))}
+      </div>
+      <button
+        type="button"
+        className="primary"
+        onClick={onSavePattern}
+        disabled={updatePattern.isPending}
+        style={{ marginTop: "0.5rem" }}
+      >
+        {updatePattern.isPending ? "Saving..." : "Save pattern"}
+      </button>
+      {updatePattern.error ? <span className="error-box">{(updatePattern.error as Error).message}</span> : null}
+
+      <h3 style={{ marginTop: "1.5rem" }}>Exceptions</h3>
+      {schedule?.exceptions.length === 0 ? (
+        <p className="muted">No exceptions.</p>
+      ) : (
+        <table className="data-table">
+          <thead>
+            <tr><th>Kind</th><th>From</th><th>To</th><th>Notes</th><th></th></tr>
+          </thead>
+          <tbody>
+            {(schedule?.exceptions ?? []).map((ex) => (
+              <tr key={ex.id}>
+                <td><span className={`badge calendar-exception-${ex.kind}`}>{ex.kind}</span></td>
+                <td className="small">{formatDate(ex.starts_at)}</td>
+                <td className="small">{formatDate(ex.ends_at)}</td>
+                <td className="small muted">{ex.notes ?? "—"}</td>
+                <td>
+                  <button
+                    type="button"
+                    className="danger small"
+                    onClick={() => deleteException.mutate({ techId, exId: ex.id })}
+                  >
+                    Delete
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {showExForm ? (
+        <form onSubmit={onAddException} className="form" style={{ marginTop: "1rem" }}>
+          <div className="row-2">
+            <div className="field">
+              <label className="field-label">Kind</label>
+              <select value={exForm.kind} onChange={(e) => setExForm((f) => ({ ...f, kind: e.target.value as ScheduleExceptionKind }))}>
+                <option value="pto">PTO</option>
+                <option value="sick">Sick</option>
+                <option value="training">Training</option>
+                <option value="on_call">On call</option>
+                <option value="extra_shift">Extra shift</option>
+                <option value="unavailable">Unavailable</option>
+              </select>
+            </div>
+          </div>
+          <div className="row-2">
+            <div className="field">
+              <label className="field-label">Starts at</label>
+              <input type="datetime-local" required value={exForm.starts_at.slice(0, 16)} onChange={(e) => setExForm((f) => ({ ...f, starts_at: e.target.value + ":00Z" }))} />
+            </div>
+            <div className="field">
+              <label className="field-label">Ends at</label>
+              <input type="datetime-local" required value={exForm.ends_at.slice(0, 16)} onChange={(e) => setExForm((f) => ({ ...f, ends_at: e.target.value + ":00Z" }))} />
+            </div>
+          </div>
+          <div className="field">
+            <label className="field-label">Notes</label>
+            <textarea rows={2} value={exForm.notes} onChange={(e) => setExForm((f) => ({ ...f, notes: e.target.value }))} />
+          </div>
+          <div className="account-actions">
+            <button type="submit" className="primary" disabled={createException.isPending}>
+              {createException.isPending ? "Adding..." : "Add exception"}
+            </button>
+            <button type="button" className="secondary" onClick={() => setShowExForm(false)}>Cancel</button>
+          </div>
+        </form>
+      ) : (
+        <button type="button" className="secondary" style={{ marginTop: "0.5rem" }} onClick={() => setShowExForm(true)}>
+          Add exception
+        </button>
+      )}
+    </div>
   );
 }
 

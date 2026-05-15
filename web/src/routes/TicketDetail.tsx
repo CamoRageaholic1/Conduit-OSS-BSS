@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 
 import {
   useAddTicketComment,
+  useAvailableTechnicians,
   useCreateDispatchForTicket,
   useDispatchAssignments,
   useTicket,
@@ -218,6 +219,13 @@ function DispatchPanel({ ticketId, showForm, onShowForm, onHideForm }: DispatchP
     (a) => !["completed", "cancelled"].includes(a.status),
   ) ?? null;
 
+  const windowReady = !!(form.scheduled_start && form.scheduled_end);
+  const { data: availData, isFetching: availFetching } = useAvailableTechnicians({
+    start: form.scheduled_start,
+    end: form.scheduled_end,
+  });
+  const availableTechs = (availData?.data ?? []).filter((t) => t.available);
+
   const onDispatch = (e: React.FormEvent) => {
     e.preventDefault();
     createDispatch.mutate(
@@ -282,30 +290,48 @@ function DispatchPanel({ ticketId, showForm, onShowForm, onHideForm }: DispatchP
         <>
           {showForm ? (
             <form onSubmit={onDispatch} className="inline-form">
-              <input
-                type="text"
-                placeholder="Technician ID (UUID)"
-                required
-                value={form.technician_id}
-                onChange={(e) => setForm((f) => ({ ...f, technician_id: e.target.value }))}
-              />
+              <label className="field-label small">Start</label>
               <input
                 type="datetime-local"
                 required
-                onChange={(e) => setForm((f) => ({ ...f, scheduled_start: e.target.value + ":00Z" }))}
+                onChange={(e) => setForm((f) => ({ ...f, scheduled_start: e.target.value + ":00Z", technician_id: "" }))}
               />
+              <label className="field-label small">End</label>
               <input
                 type="datetime-local"
                 required
-                onChange={(e) => setForm((f) => ({ ...f, scheduled_end: e.target.value + ":00Z" }))}
+                onChange={(e) => setForm((f) => ({ ...f, scheduled_end: e.target.value + ":00Z", technician_id: "" }))}
               />
+              <label className="field-label small">Technician</label>
+              {!windowReady ? (
+                <select disabled>
+                  <option>Pick a time window first</option>
+                </select>
+              ) : availFetching ? (
+                <select disabled><option>Checking availability…</option></select>
+              ) : availableTechs.length === 0 ? (
+                <p className="error-box small">No technicians available for this window — adjust the time or check schedules.</p>
+              ) : (
+                <select
+                  required
+                  value={form.technician_id}
+                  onChange={(e) => setForm((f) => ({ ...f, technician_id: e.target.value }))}
+                >
+                  <option value="">Select a technician</option>
+                  {availableTechs.map((t) => (
+                    <option key={t.technician_id} value={t.technician_id}>
+                      {t.name}{t.skills.length > 0 ? ` (${t.skills.join(", ")})` : ""}
+                    </option>
+                  ))}
+                </select>
+              )}
               <input
                 type="text"
                 placeholder="Notes"
                 value={form.notes}
                 onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
               />
-              <button type="submit" className="primary" disabled={createDispatch.isPending}>
+              <button type="submit" className="primary" disabled={createDispatch.isPending || !form.technician_id}>
                 {createDispatch.isPending ? "Dispatching…" : "Dispatch"}
               </button>
               <button type="button" className="secondary" onClick={onHideForm}>Cancel</button>

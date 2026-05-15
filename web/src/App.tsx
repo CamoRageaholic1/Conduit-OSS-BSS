@@ -15,6 +15,7 @@ import { NewTicket } from "./routes/NewTicket";
 import { TechniciansList } from "./routes/TechniciansList";
 import { TechnicianNew } from "./routes/TechnicianNew";
 import { TechnicianDetail } from "./routes/TechnicianDetail";
+import { TechnicianCalendar } from "./routes/TechnicianCalendar";
 import { DispatchBoard } from "./routes/DispatchBoard";
 import { DispatchDetail } from "./routes/DispatchDetail";
 import { InventoryDashboard } from "./routes/inventory/InventoryDashboard";
@@ -22,6 +23,15 @@ import { InventoryList } from "./routes/inventory/InventoryList";
 import { ItemDetail } from "./routes/inventory/ItemDetail";
 import { Transactions } from "./routes/inventory/Transactions";
 import { AuditLog } from "./routes/inventory/AuditLog";
+import { CatalogLayout } from "./routes/catalog/CatalogLayout";
+import { Products } from "./routes/catalog/Products";
+import { ProductDetail } from "./routes/catalog/ProductDetail";
+import { Categories } from "./routes/catalog/Categories";
+import { Bundles } from "./routes/catalog/Bundles";
+import { BundleDetail } from "./routes/catalog/BundleDetail";
+import { Discounts } from "./routes/catalog/Discounts";
+import { DiscountDetail } from "./routes/catalog/DiscountDetail";
+import { Fees } from "./routes/catalog/Fees";
 
 export function App() {
   return (
@@ -47,6 +57,7 @@ export function App() {
         <Route path="technicians" element={<TechniciansList />} />
         <Route path="technicians/new" element={<TechnicianNew />} />
         <Route path="technicians/:id" element={<TechnicianDetail />} />
+        <Route path="technicians/:id/calendar" element={<TechnicianCalendar />} />
         <Route path="dispatch" element={<DispatchBoard />} />
         <Route path="dispatch/:id" element={<DispatchDetail />} />
         <Route path="inventory" element={<Navigate to="/inventory/dashboard" replace />} />
@@ -55,6 +66,17 @@ export function App() {
         <Route path="inventory/items/:category/:id" element={<ItemDetail />} />
         <Route path="inventory/transactions" element={<Transactions />} />
         <Route path="inventory/audit" element={<AuditLog />} />
+        <Route path="catalog" element={<CatalogLayout />}>
+          <Route index element={<Navigate to="/catalog/products" replace />} />
+          <Route path="products" element={<Products />} />
+          <Route path="products/:id" element={<ProductDetail />} />
+          <Route path="categories" element={<Categories />} />
+          <Route path="bundles" element={<Bundles />} />
+          <Route path="bundles/:id" element={<BundleDetail />} />
+          <Route path="discounts" element={<Discounts />} />
+          <Route path="discounts/:id" element={<DiscountDetail />} />
+          <Route path="fees" element={<Fees />} />
+        </Route>
         <Route path="*" element={<div style={{ padding: "2rem" }}>Not found</div>} />
       </Route>
     </Routes>

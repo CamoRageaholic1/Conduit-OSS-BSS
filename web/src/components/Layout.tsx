@@ -35,6 +35,7 @@ export function Layout() {
           <NavLink to="/dispatch" className="app-nav-link">Dispatch</NavLink>
           <NavLink to="/technicians" className="app-nav-link">Technicians</NavLink>
           <NavLink to="/inventory" className="app-nav-link">Inventory</NavLink>
+          <NavLink to="/catalog/products" className="app-nav-link">Catalog</NavLink>
           <NavLink to="/workflows/provisioning" className="app-nav-link">Workflows</NavLink>
         </nav>
 

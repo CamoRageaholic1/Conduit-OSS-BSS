@@ -323,4 +323,98 @@ describe("dispatch", () => {
     expect(d.ticket_subject).toBe("New fiber install");
     expect(d.last_name).toBe("Smith");
   });
+
+  // ── Availability-gated dispatch tests ──────────────────────────────
+
+  async function setPattern(token: string, techId: string, pattern: Array<{ weekday: number; start_time: string; end_time: string }>) {
+    return ctx.app.inject({
+      method: "PUT", url: `/api/v1/technicians/${techId}/schedule`, headers: authHeader(token),
+      payload: { weekly_pattern: pattern },
+    });
+  }
+
+  async function addException(token: string, techId: string, kind: string, starts: string, ends: string) {
+    return ctx.app.inject({
+      method: "POST", url: `/api/v1/technicians/${techId}/exceptions`, headers: authHeader(token),
+      payload: { kind, starts_at: starts, ends_at: ends },
+    });
+  }
+
+  it("dispatch outside schedule returns 422 with 'not scheduled'", async () => {
+    const token = await asOperator();
+    const tech = await createTech(token);
+    const ticket = await createTicket(token);
+
+    // Monday-only 08:00-17:00
+    await setPattern(token, tech.id, [{ weekday: 1, start_time: "08:00", end_time: "17:00" }]);
+
+    // Try to dispatch on a Saturday (2030-06-08 is Saturday)
+    const res = await dispatch(token, ticket.id, tech.id, {
+      scheduled_start: "2030-06-08T09:00:00Z",
+      scheduled_end: "2030-06-08T11:00:00Z",
+    });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().message).toBe("not scheduled");
+  });
+
+  it("dispatch during PTO returns 422 with 'on PTO'", async () => {
+    const token = await asOperator();
+    const tech = await createTech(token);
+    const ticket = await createTicket(token);
+
+    // Monday-Friday 08:00-17:00 pattern
+    await setPattern(token, tech.id, [
+      { weekday: 1, start_time: "08:00", end_time: "17:00" },
+    ]);
+    // PTO covering the dispatch window (2030-06-03 is Monday)
+    await addException(token, tech.id, "pto", "2030-06-03T00:00:00Z", "2030-06-03T23:59:00Z");
+
+    const res = await dispatch(token, ticket.id, tech.id, {
+      scheduled_start: "2030-06-03T09:00:00Z",
+      scheduled_end: "2030-06-03T11:00:00Z",
+    });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().message).toBe("on PTO");
+  });
+
+  it("on_call exception allows dispatch outside normal pattern", async () => {
+    const token = await asOperator();
+    const tech = await createTech(token);
+    const ticket = await createTicket(token);
+
+    // Monday-only pattern, no Saturday
+    await setPattern(token, tech.id, [{ weekday: 1, start_time: "08:00", end_time: "17:00" }]);
+    // on_call Saturday fully contains the dispatch window
+    await addException(token, tech.id, "on_call", "2030-06-08T09:00:00Z", "2030-06-08T12:00:00Z");
+
+    const res = await dispatch(token, ticket.id, tech.id, {
+      scheduled_start: "2030-06-08T10:00:00Z",
+      scheduled_end: "2030-06-08T11:00:00Z",
+    });
+    expect(res.statusCode).toBe(201);
+  });
+
+  it("GET /dispatch/available-technicians returns subset with availability flags", async () => {
+    const token = await asOperator();
+    const tech1 = await createTech(token, "EMP-001");
+    const tech2 = await createTech(token, "EMP-002");
+
+    // tech1: Mon-Fri 08-17
+    await setPattern(token, tech1.id, [{ weekday: 1, start_time: "08:00", end_time: "17:00" }]);
+    // tech2: no schedule
+
+    // Query for Monday 2030-06-03 09:00-11:00
+    const res = await ctx.app.inject({
+      method: "GET",
+      url: "/api/v1/dispatch/available-technicians?start=2030-06-03T09:00:00Z&end=2030-06-03T11:00:00Z",
+      headers: authHeader(token),
+    });
+    expect(res.statusCode).toBe(200);
+    const data = res.json().data as Array<{ technician_id: string; available: boolean; reason: string | null }>;
+    const t1 = data.find((d) => d.technician_id === tech1.id);
+    const t2 = data.find((d) => d.technician_id === tech2.id);
+    expect(t1?.available).toBe(true);
+    expect(t2?.available).toBe(false);
+    expect(t2?.reason).toBe("no schedule defined");
+  });
 });
