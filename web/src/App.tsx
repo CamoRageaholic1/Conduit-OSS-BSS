@@ -37,6 +37,19 @@ import { SystemAuditLog } from "./routes/SystemAuditLog";
 import { IncidentsList } from "./routes/IncidentsList";
 import { IncidentDetail } from "./routes/IncidentDetail";
 import { NewIncident } from "./routes/NewIncident";
+import { CustomerAuthProvider } from "./customer/auth/CustomerAuthContext";
+import { CustomerRequireAuth } from "./customer/auth/CustomerRequireAuth";
+import { CustomerLayout } from "./customer/CustomerLayout";
+import { LoginScreen } from "./customer/auth/LoginScreen";
+import { ResetPasswordScreen } from "./customer/auth/ResetPasswordScreen";
+import { CustomerDashboard } from "./customer/routes/Dashboard";
+import { AccountScreen } from "./customer/routes/Account";
+import { InvoicesScreen } from "./customer/routes/Invoices";
+import { InvoiceDetailScreen } from "./customer/routes/InvoiceDetail";
+import { SubscriptionsScreen } from "./customer/routes/Subscriptions";
+import { TicketsScreen } from "./customer/routes/Tickets";
+import { TicketDetailScreen } from "./customer/routes/TicketDetail";
+import { NewTicketScreen } from "./customer/routes/NewTicket";
 
 export function App() {
   return (
@@ -89,6 +102,35 @@ export function App() {
         </Route>
         <Route path="*" element={<div style={{ padding: "2rem" }}>Not found</div>} />
       </Route>
+
+      {/* ── customer portal ──────────────────────────────────────── */}
+      <Route
+        path="customer/*"
+        element={
+          <CustomerAuthProvider>
+            <Routes>
+              <Route path="login" element={<LoginScreen />} />
+              <Route path="reset-password" element={<ResetPasswordScreen />} />
+              <Route
+                element={
+                  <CustomerRequireAuth>
+                    <CustomerLayout />
+                  </CustomerRequireAuth>
+                }
+              >
+                <Route index element={<CustomerDashboard />} />
+                <Route path="account" element={<AccountScreen />} />
+                <Route path="invoices" element={<InvoicesScreen />} />
+                <Route path="invoices/:id" element={<InvoiceDetailScreen />} />
+                <Route path="subscriptions" element={<SubscriptionsScreen />} />
+                <Route path="tickets" element={<TicketsScreen />} />
+                <Route path="tickets/new" element={<NewTicketScreen />} />
+                <Route path="tickets/:id" element={<TicketDetailScreen />} />
+              </Route>
+            </Routes>
+          </CustomerAuthProvider>
+        }
+      />
     </Routes>
   );
 }

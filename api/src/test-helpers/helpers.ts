@@ -19,6 +19,7 @@ import type { FastifyInstance } from "fastify";
 
 import { buildApp } from "../app.js";
 import { hashPassword, type Role } from "../services/auth.js";
+import { hashPassword as hashCustomerPassword } from "../services/customer-auth.js";
 
 const DATABASE_URL =
   process.env.DATABASE_URL ??
@@ -68,10 +69,16 @@ export async function closeTestApp(
 export async function resetDb(db: Pool): Promise<void> {
   await db.query(`
     TRUNCATE
+      customer_user,
       technician_schedule_exception,
       technician_schedule,
       dispatch_assignment,
       technician,
+      bundle_product,
+      bundle,
+      discount,
+      fee,
+      product_category,
       ticket_comment,
       ticket,
       transaction,
@@ -89,12 +96,6 @@ export async function resetDb(db: Pool): Promise<void> {
       account,
       service_location,
       property,
-      bundle_product,
-      bundle,
-      discount,
-      fee,
-      product,
-      product_category,
       app_user
     RESTART IDENTITY CASCADE
   `);
@@ -133,4 +134,35 @@ export async function loginToken(
 
 export function authHeader(token: string): Record<string, string> {
   return { authorization: `Bearer ${token}` };
+}
+
+export async function createCustomerUserDirect(
+  db: Pool,
+  opts: { account_id: string; email: string; password: string },
+): Promise<string> {
+  const hash = await hashCustomerPassword(opts.password);
+  const r = await db.query(
+    `INSERT INTO customer_user (account_id, email, password_hash)
+     VALUES ($1, $2, $3)
+     RETURNING id`,
+    [opts.account_id, opts.email.toLowerCase(), hash],
+  );
+  return r.rows[0].id as string;
+}
+
+export async function customerLoginToken(
+  app: FastifyInstance,
+  email: string,
+  password: string,
+): Promise<string> {
+  const res = await app.inject({
+    method: "POST",
+    url: "/api/v1/customer/login",
+    payload: { email, password },
+  });
+  if (res.statusCode !== 200) {
+    throw new Error(`Customer login failed: ${res.statusCode} ${res.body}`);
+  }
+  const body = res.json() as { data: { token: string } };
+  return body.data.token;
 }

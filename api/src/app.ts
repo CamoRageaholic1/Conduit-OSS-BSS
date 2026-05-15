@@ -38,6 +38,9 @@ import { dispatchRoutes } from "./routes/dispatch.js";
 import { analyticsRoutes } from "./routes/analytics.js";
 import { auditRoutes } from "./routes/audit.js";
 import { incidentRoutes } from "./routes/incidents.js";
+import { customerAuthRoutes } from "./routes/customer-auth.js";
+import { customerPortalRoutes } from "./routes/customer-portal.js";
+import { customerUsersRoutes } from "./routes/customer-users.js";
 
 export interface BuildAppOptions {
   db: Pool;
@@ -94,6 +97,9 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(analyticsRoutes, { prefix: "/api/v1" });
   await app.register(auditRoutes, { prefix: "/api/v1" });
   await app.register(incidentRoutes, { prefix: "/api/v1" });
+  await app.register(customerAuthRoutes, { prefix: "/api/v1" });
+  await app.register(customerPortalRoutes, { prefix: "/api/v1" });
+  await app.register(customerUsersRoutes, { prefix: "/api/v1" });
 
   return app;
 }
