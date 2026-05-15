@@ -49,6 +49,7 @@ with workflow.unsafe.imports_passed_through():
         record_dunning_event,
         resolve_dunning_run,
     )
+    from src.activities.ticket_activities import open_ticket_for_workflow
 
 
 # Default stage offsets in days. Override via DunningInput for testing.
@@ -158,6 +159,30 @@ class DunningWorkflow:
             retry_policy=RetryPolicy(maximum_attempts=3),
         )
         await self._advance_stage(run_id, STAGE_SUSPENDED)
+
+        # Notify support that the account is now suspended -- inbound
+        # calls about "no internet" should land on an operator ready to
+        # explain the dunning situation and take payment.
+        await workflow.execute_activity(
+            open_ticket_for_workflow,
+            arg={
+                "account_id": input.account_id,
+                "type": "internal",
+                "priority": "high",
+                "subject": "Account auto-suspended for non-payment (day 30)",
+                "description": (
+                    "DunningWorkflow advanced to the suspend stage. Account "
+                    "and active subscriptions are now status=suspended. "
+                    "Customer calls about loss of service should land here. "
+                    "Reactivation will be auto-handled by payment_received "
+                    "signal; manual reactivation via the admin UI is "
+                    "available if support takes payment over the phone."
+                ),
+                "assigned_queue": "tier1",
+            },
+            start_to_close_timeout=timedelta(seconds=30),
+            retry_policy=RetryPolicy(maximum_attempts=3),
+        )
 
         # Stage 4: cancel at day 60
         if await self._sleep_or_paid(

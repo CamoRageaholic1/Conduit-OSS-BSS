@@ -63,6 +63,7 @@ from src.activities.sla_activities import (
     check_ticket_state,
     record_sla_breach,
 )
+from src.activities.ticket_activities import open_ticket_for_workflow
 
 # ── Config ──────────────────────────────────────
 TEMPORAL_ADDRESS = os.environ.get("TEMPORAL_ADDRESS", "temporal:7233")
@@ -132,6 +133,8 @@ async def main():
             # SLA monitor
             check_ticket_state,
             record_sla_breach,
+            # Ticket creation from other workflows
+            open_ticket_for_workflow,
         ],
     )
 
