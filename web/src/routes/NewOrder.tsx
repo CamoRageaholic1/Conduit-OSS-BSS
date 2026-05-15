@@ -4,8 +4,10 @@ import { useNavigate } from "react-router-dom";
 import { useCreateOrder } from "../api/hooks";
 import type { OrderInput } from "../api/types";
 
-const emptyOrder: OrderInput = {
-  account_number: "",
+const generateAccountNumber = () => String(Math.floor(10000000 + Math.random() * 90000000));
+
+const emptyOrder = (accountNumber: string): OrderInput => ({
+  account_number: accountNumber,
   first_name: "",
   last_name: "",
   email: "",
@@ -17,11 +19,12 @@ const emptyOrder: OrderInput = {
   billing_day: 15,
   account_type: "residential",
   stripe_customer_id: "",
-};
+});
 
 export function NewOrder() {
   const navigate = useNavigate();
-  const [order, setOrder] = useState<OrderInput>(emptyOrder);
+  const [order, setOrder] = useState<OrderInput>(() => emptyOrder(generateAccountNumber()));
+  const [stripeEnabled, setStripeEnabled] = useState(false);
   const createOrder = useCreateOrder();
 
   const update = <K extends keyof OrderInput>(key: K, value: OrderInput[K]) =>
@@ -61,12 +64,20 @@ export function NewOrder() {
         <fieldset>
           <legend>Account</legend>
           <Field label="Account number">
-            <input
-              required
-              value={order.account_number}
-              onChange={(e) => update("account_number", e.target.value)}
-              placeholder="e.g. ACCT-0001"
-            />
+            <div className="field-inline">
+              <input
+                required
+                value={order.account_number}
+                onChange={(e) => update("account_number", e.target.value)}
+              />
+              <button
+                type="button"
+                className="small-btn"
+                onClick={() => update("account_number", generateAccountNumber())}
+              >
+                Regenerate
+              </button>
+            </div>
           </Field>
           <Field label="Account type">
             <select
@@ -89,13 +100,24 @@ export function NewOrder() {
               onChange={(e) => update("billing_day", Number(e.target.value))}
             />
           </Field>
-          <Field label="Stripe customer ID (optional)">
+          <label className="checkbox">
             <input
-              value={order.stripe_customer_id ?? ""}
-              onChange={(e) => update("stripe_customer_id", e.target.value)}
-              placeholder="cus_..."
+              type="checkbox"
+              checked={stripeEnabled}
+              onChange={(e) => {
+                setStripeEnabled(e.target.checked);
+                if (!e.target.checked) update("stripe_customer_id", "");
+              }}
             />
-          </Field>
+            Enable Stripe Customer ID
+            {stripeEnabled && (
+              <input
+                value={order.stripe_customer_id ?? ""}
+                onChange={(e) => update("stripe_customer_id", e.target.value)}
+                placeholder="cus_..."
+              />
+            )}
+          </label>
         </fieldset>
 
         <fieldset>
