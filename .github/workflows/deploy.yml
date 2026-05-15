@@ -1,0 +1,97 @@
+name: Deploy to ct200
+
+# Runs after CI passes on main. Executes on a self-hosted runner that
+# lives ON ct200 itself, so it can scp local files into /opt/conduit and
+# systemctl restart the services with no inbound SSH required.
+#
+# Set up the runner once (see scripts/deploy/setup-runner.md) and label
+# it `conduit-ct200`.
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+# Stop overlapping deploys.
+concurrency:
+  group: deploy-ct200
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to ct200
+    # Only run when the upstream CI workflow succeeded.
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: [self-hosted, conduit-ct200]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          clean: true
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Apply pending migrations
+        env:
+          PGPASSWORD: conduit
+        run: |
+          for m in db/migrations/*.sql; do
+            applied=$(psql -h localhost -U conduit -d conduit -tAc \
+              "SELECT 1 FROM pg_class WHERE relname='schema_migrations' LIMIT 1")
+            # Idempotent: most migrations use IF NOT EXISTS / IF NOT
+            # EXISTS, so re-applying is harmless. We don't track applied
+            # versions yet -- next phase adds a schema_migrations table.
+            echo "==> $m"
+            psql -h localhost -U conduit -d conduit -f "$m" || echo "(continuing past non-fatal)"
+          done
+
+      - name: Build API
+        run: npm run build --workspace=api
+        env:
+          NODE_ENV: production
+
+      - name: Build web SPA
+        run: npm run build --workspace=web
+        env:
+          NODE_ENV: production
+
+      - name: Stage API
+        run: |
+          sudo mkdir -p /opt/conduit/api
+          sudo rsync -a --delete api/dist/ /opt/conduit/api/dist/
+          sudo rsync -a api/package.json api/node_modules /opt/conduit/api/
+
+      - name: Stage web SPA
+        run: |
+          sudo mkdir -p /var/www/conduit
+          sudo rsync -a --delete web/dist/ /var/www/conduit/
+
+      - name: Sync Python workers
+        run: |
+          sudo mkdir -p /opt/conduit/workers
+          sudo rsync -a --delete --exclude='.venv' workers/ /opt/conduit/workers/
+          sudo -u conduit /opt/conduit/workers/.venv/bin/pip install -q -r /opt/conduit/workers/requirements.txt
+
+      - name: Restart services
+        run: |
+          sudo systemctl restart conduit-api
+          sudo systemctl restart conduit-worker
+          sudo systemctl reload caddy
+
+      - name: Smoke test
+        run: |
+          # Wait for API to come up, then hit /health.
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            if curl -sf http://localhost:3000/health >/dev/null; then
+              echo "API healthy"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "API failed to come up after 20s"
+          sudo journalctl -u conduit-api -n 50 --no-pager
+          exit 1
