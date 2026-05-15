@@ -50,11 +50,11 @@ import type {
   ProductCreateInput,
   KpiSnapshot,
   TrendsResponse,
-  AuditRow,
   AuditFilters,
   AuditListResponse,
   Incident,
   IncidentDetail,
+  ChildLinkResult,
   IncidentCreateInput,
 } from "./types";
 
