@@ -37,6 +37,7 @@ from src.activities.dunning_activities import (
     send_payment_reminder,
     suspend_service,
 )
+from src.activities.ticket_activities import open_ticket_for_workflow
 from src.workflows.dunning import DunningInput, DunningWorkflow
 
 from tests.conftest import (
@@ -56,6 +57,8 @@ DUNNING_ACTIVITIES = [
     cancel_account,
     record_dunning_event,
     resolve_dunning_run,
+    # Phase 5.5: DunningWorkflow now opens a tier1 ticket on suspend.
+    open_ticket_for_workflow,
 ]
 
 
