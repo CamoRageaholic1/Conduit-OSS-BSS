@@ -1122,3 +1122,21 @@ button.small-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .form-stack input,
 .form-stack select,
+
+/* ── sidebar pending links + new logo mark ─────────────────────────── */
+
+.app-brand-mark {
+  display: block;
+  flex: 0 0 auto;
+}
+
+.app-nav-link-pending {
+  color: var(--muted);
+  opacity: 0.5;
+  cursor: default;
+  user-select: none;
+}
+.app-nav-link-pending:hover {
+  background: transparent;
+  color: var(--muted);
+}

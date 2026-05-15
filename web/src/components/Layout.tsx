@@ -8,22 +8,7 @@ export function Layout() {
     <div className="app-shell">
       <aside className="app-sidebar">
         <div className="app-brand">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 64 64"
-            width="28"
-            height="28"
-            aria-hidden="true"
-          >
-            <path
-              d="M 52.78 20 A 24 24 0 1 0 52.78 44"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="5"
-              strokeLinecap="round"
-            />
-            <circle cx="56" cy="32" r="3.5" fill="currentColor" />
-          </svg>
+          <img src="/brand/mark2.svg" alt="" width="28" height="28" className="app-brand-mark" />
           <span className="app-brand-name">conduit</span>
         </div>
 
@@ -38,8 +23,16 @@ export function Layout() {
           <NavLink to="/technicians" className="app-nav-link">Technicians</NavLink>
           <NavLink to="/inventory" className="app-nav-link">Inventory</NavLink>
           <NavLink to="/catalog/products" className="app-nav-link">Catalog</NavLink>
+          <span className="app-nav-link app-nav-link-pending">Coverage Areas</span>
+          <span className="app-nav-link app-nav-link-pending">Communications</span>
+          <span className="app-nav-link app-nav-link-pending">Reports</span>
+          <span className="app-nav-link app-nav-link-pending">Network Map</span>
+          <span className="app-nav-link app-nav-link-pending">Knowledge Base</span>
+          <span className="app-nav-link app-nav-link-pending">Users</span>
           <NavLink to="/workflows/provisioning" className="app-nav-link">Workflows</NavLink>
           <NavLink to="/audit" className="app-nav-link">Audit Log</NavLink>
+          <span className="app-nav-link app-nav-link-pending">Integrations</span>
+          <span className="app-nav-link app-nav-link-pending">Settings</span>
         </nav>
 
         <div className="app-user">
