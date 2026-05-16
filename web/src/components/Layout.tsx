@@ -8,8 +8,7 @@ export function Layout() {
     <div className="app-shell">
       <aside className="app-sidebar">
         <div className="app-brand">
-          <img src="/brand/mark2.svg" alt="" width="28" height="28" className="app-brand-mark" />
-          <span className="app-brand-name">conduit</span>
+          <img src="/brand/mark2.svg" alt="Conduit" className="app-brand-mark" />
         </div>
 
         <nav className="app-nav">
