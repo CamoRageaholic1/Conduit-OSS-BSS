@@ -43,6 +43,9 @@ import { ReportDetail } from "./routes/ReportDetail";
 import { CoverageAreas } from "./routes/CoverageAreas";
 import { CoverageAreaDetail } from "./routes/CoverageAreaDetail";
 import { NewCoverageArea } from "./routes/NewCoverageArea";
+import { UsersList } from "./routes/UsersList";
+import { UserNew } from "./routes/UserNew";
+import { UserDetail } from "./routes/UserDetail";
 import { CustomerAuthProvider } from "./customer/auth/CustomerAuthContext";
 import { CustomerRequireAuth } from "./customer/auth/CustomerRequireAuth";
 import { CustomerLayout } from "./customer/CustomerLayout";
@@ -101,6 +104,9 @@ export function App() {
         <Route path="coverage-areas" element={<CoverageAreas />} />
         <Route path="coverage-areas/new" element={<NewCoverageArea />} />
         <Route path="coverage-areas/:id" element={<CoverageAreaDetail />} />
+        <Route path="users" element={<UsersList />} />
+        <Route path="users/new" element={<UserNew />} />
+        <Route path="users/:id" element={<UserDetail />} />
         <Route path="catalog" element={<CatalogLayout />}>
           <Route index element={<Navigate to="/catalog/products" replace />} />
           <Route path="products" element={<Products />} />
