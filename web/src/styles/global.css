@@ -78,7 +78,12 @@ code, .mono { font-family: "SF Mono", Menlo, Monaco, Consolas, monospace; }
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  min-height: 0;
 }
+.app-nav::-webkit-scrollbar { width: 6px; }
+.app-nav::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
 
 .app-nav-link {
   padding: 0.5rem 0.75rem;
