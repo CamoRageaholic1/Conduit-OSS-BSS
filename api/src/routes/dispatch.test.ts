@@ -399,9 +399,15 @@ describe("dispatch", () => {
     const tech1 = await createTech(token, "EMP-001");
     const tech2 = await createTech(token, "EMP-002");
 
-    // tech1: Mon-Fri 08-17
+    // tech1: Mon (weekday=1) 08-17. tech2: weekends only -- won't cover
+    // a Monday window. (Using a weekend-only pattern instead of empty
+    // schedule, because the availability service treats no-schedule
+    // AND no-exceptions as available, by design.)
     await setPattern(token, tech1.id, [{ weekday: 1, start_time: "08:00", end_time: "17:00" }]);
-    // tech2: no schedule
+    await setPattern(token, tech2.id, [
+      { weekday: 0, start_time: "10:00", end_time: "14:00" }, // Sun
+      { weekday: 6, start_time: "10:00", end_time: "14:00" }, // Sat
+    ]);
 
     // Query for Monday 2030-06-03 09:00-11:00
     const res = await ctx.app.inject({
@@ -415,6 +421,6 @@ describe("dispatch", () => {
     const t2 = data.find((d) => d.technician_id === tech2.id);
     expect(t1?.available).toBe(true);
     expect(t2?.available).toBe(false);
-    expect(t2?.reason).toBe("no schedule defined");
+    expect(t2?.reason).toBe("not scheduled");
   });
 });

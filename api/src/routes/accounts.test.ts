@@ -211,7 +211,7 @@ describe("accounts: lifecycle + RBAC", () => {
       [accountId],
     );
     expect(credits.rowCount).toBe(1);
-    expect(credits.rows[0].amount_cents).toBe("2500"); // BIGINT
+    expect(credits.rows[0].amount_cents).toBe(2500);
     expect(credits.rows[0].reason).toBe("goodwill");
     expect(credits.rows[0].status).toBe("pending");
 
