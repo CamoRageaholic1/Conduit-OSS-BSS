@@ -632,3 +632,99 @@ export interface IncidentCreateResponse {
   data: Incident;
   child_results: ChildLinkResult[];
 }
+
+// ── Operator Users ────────────────────────────────────────────────────
+
+export interface User {
+  id: string;
+  email: string;
+  display_name: string | null;
+  role: Role;
+  status: "active" | "disabled";
+  last_login_at: string | null;
+  created_at: string;
+}
+
+export interface UserCreateInput {
+  email: string;
+  password?: string;
+  display_name?: string;
+  role: Role;
+}
+
+export interface UserCreateResponse {
+  data: User;
+  temp_password?: string;
+}
+
+export interface UserPatchInput {
+  email?: string;
+  display_name?: string | null;
+  role?: Role;
+}
+
+// ── Org Settings ──────────────────────────────────────────────────────
+
+export type BusinessHoursDay = [string, string] | null;
+
+export interface BusinessHours {
+  mon?: BusinessHoursDay;
+  tue?: BusinessHoursDay;
+  wed?: BusinessHoursDay;
+  thu?: BusinessHoursDay;
+  fri?: BusinessHoursDay;
+  sat?: BusinessHoursDay;
+  sun?: BusinessHoursDay;
+}
+
+export interface OrgSettings {
+  id: number;
+  org_name: string;
+  bills_from_name: string | null;
+  bills_from_email: string | null;
+  bills_from_phone: string | null;
+  support_email: string | null;
+  support_phone: string | null;
+  mailing_address: string | null;
+  default_ticket_queue: string | null;
+  business_hours: BusinessHours;
+  time_zone: string;
+  currency: string;
+  invoice_terms_days: number;
+  invoice_footer_text: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type OrgSettingsPatchInput = Partial<
+  Pick<
+    OrgSettings,
+    | "org_name"
+    | "bills_from_name"
+    | "bills_from_email"
+    | "bills_from_phone"
+    | "support_email"
+    | "support_phone"
+    | "mailing_address"
+    | "default_ticket_queue"
+    | "business_hours"
+    | "time_zone"
+    | "currency"
+    | "invoice_terms_days"
+    | "invoice_footer_text"
+  >
+>;
+
+// ── Reports ──────────────────────────────────────────────────────────
+
+export interface ReportSummary {
+  name: string;
+  description: string;
+  parameters: string[];
+}
+
+export interface ReportResult<R = Record<string, unknown>> {
+  metadata: Record<string, unknown>;
+  rows: R[];
+  summary?: Record<string, unknown>;
+}
