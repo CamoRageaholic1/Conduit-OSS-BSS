@@ -56,6 +56,14 @@ import type {
   IncidentDetail,
   ChildLinkResult,
   IncidentCreateInput,
+  User,
+  UserCreateInput,
+  UserCreateResponse,
+  UserPatchInput,
+  OrgSettings,
+  OrgSettingsPatchInput,
+  ReportSummary,
+  ReportResult,
 } from "./types";
 
 type AccountActionResponse = ItemResponse<Account>;
@@ -1215,5 +1223,145 @@ export function usePromoteToIncident() {
       qc.invalidateQueries({ queryKey: ["incidents"] });
     },
   });
+}
+
+// ── Operator Users ────────────────────────────────────────────────────
+
+export function useUsers(params: { role?: string; status?: string; q?: string } = {}) {
+  const qs = new URLSearchParams();
+  if (params.role) qs.set("role", params.role);
+  if (params.status) qs.set("status", params.status);
+  if (params.q) qs.set("q", params.q);
+  const query = qs.toString();
+  return useQuery({
+    queryKey: ["users", params],
+    queryFn: () => api.get<{ data: User[]; count: number }>(`/users${query ? `?${query}` : ""}`),
+  });
+}
+
+export function useUser(id: string | undefined) {
+  return useQuery({
+    queryKey: ["users", id],
+    queryFn: () => api.get<{ data: User }>(`/users/${id}`),
+    enabled: !!id,
+  });
+}
+
+export function useCreateUser() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: UserCreateInput) =>
+      api.post<UserCreateResponse>("/users", input),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["users"] }); },
+  });
+}
+
+export function usePatchUser() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: UserPatchInput }) =>
+      api.patch<{ data: User }>(`/users/${id}`, input),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["users"] });
+      qc.invalidateQueries({ queryKey: ["users", vars.id] });
+    },
+  });
+}
+
+export function useDisableUser() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.post<{ data: User }>(`/users/${id}/disable`, {}),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["users"] }); },
+  });
+}
+
+export function useEnableUser() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.post<{ data: User }>(`/users/${id}/enable`, {}),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["users"] }); },
+  });
+}
+
+export function useResetUserPassword() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      api.post<{ temp_password: string }>(`/users/${id}/reset-password`, {}),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["users"] }); },
+  });
+}
+
+// ── Org Settings ──────────────────────────────────────────────────────
+
+export function useOrgSettings() {
+  return useQuery({
+    queryKey: ["org-settings"],
+    queryFn: () => api.get<{ data: OrgSettings }>("/settings"),
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function useUpdateSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: OrgSettingsPatchInput) =>
+      api.patch<{ data: OrgSettings }>("/settings", input),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["org-settings"] });
+    },
+  });
+}
+
+// ── Reports ──────────────────────────────────────────────────────────
+
+export function useReportsIndex() {
+  return useQuery({
+    queryKey: ["reports", "index"],
+    queryFn: () => api.get<{ data: ReportSummary[] }>("/reports"),
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function useReport(name: string, params: Record<string, string | number>) {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    qs.set(k, String(v));
+  }
+  const queryStr = qs.toString();
+  return useQuery({
+    queryKey: ["reports", name, queryStr],
+    queryFn: () => api.get<ReportResult>(`/reports/${name}?${queryStr}`),
+    enabled: queryStr.length > 0,
+  });
+}
+
+const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
+
+export async function downloadCsv(
+  name: string,
+  params: Record<string, string | number>,
+): Promise<void> {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    qs.set(k, String(v));
+  }
+  const token = (() => {
+    try { return localStorage.getItem("conduit-jwt"); } catch { return null; }
+  })();
+  const headers: HeadersInit = { accept: "text/csv" };
+  if (token) headers["authorization"] = `Bearer ${token}`;
+  const res = await fetch(`${API_BASE}/reports/${name}.csv?${qs.toString()}`, { headers });
+  if (!res.ok) throw new Error(`CSV download failed: HTTP ${res.status}`);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${name}-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 }
 
