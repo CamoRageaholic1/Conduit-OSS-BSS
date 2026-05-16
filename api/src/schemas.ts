@@ -890,3 +890,103 @@ export const reportDateWindowQuerySchema = {
   },
 } as const;
 
+
+// ── Coverage Areas ─────────────────────────────────────────────────────
+
+// Each ring is [[lng, lat], ...] with a closing point. Bound coords to
+// valid WGS84 ranges so PostGIS never sees lng=200 / lat=95 etc.
+const polygonRing = {
+  type: "array",
+  minItems: 4,
+  items: {
+    type: "array",
+    minItems: 2,
+    maxItems: 2,
+    items: [
+      { type: "number", minimum: -180, maximum: 180 },
+      { type: "number", minimum: -90,  maximum: 90  },
+    ],
+  },
+} as const;
+
+export const createCoverageAreaSchema = {
+  body: {
+    type: "object",
+    required: ["name", "slug", "polygon"],
+    additionalProperties: false,
+    properties: {
+      name:    { type: "string", minLength: 1, maxLength: 200 },
+      slug:    { type: "string", minLength: 1, maxLength: 100, pattern: "^[a-z0-9-]+$" },
+      polygon: {
+        type: "object",
+        required: ["type", "coordinates"],
+        additionalProperties: false,
+        properties: {
+          type: { type: "string", const: "Polygon" },
+          coordinates: {
+            type: "array",
+            minItems: 1,
+            maxItems: 1,
+            items: polygonRing,
+          },
+        },
+      },
+      notes:     { type: "string", maxLength: 2000 },
+      is_active: { type: "boolean" },
+    },
+  },
+} as const;
+
+export const patchCoverageAreaSchema = {
+  body: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      name:      { type: "string", minLength: 1, maxLength: 200 },
+      slug:      { type: "string", minLength: 1, maxLength: 100, pattern: "^[a-z0-9-]+$" },
+      is_active: { type: "boolean" },
+      notes:     { oneOf: [{ type: "string", maxLength: 2000 }, { type: "null" }] },
+      polygon: {
+        type: "object",
+        required: ["type", "coordinates"],
+        additionalProperties: false,
+        properties: {
+          type: { type: "string", const: "Polygon" },
+          coordinates: {
+            type: "array",
+            minItems: 1,
+            maxItems: 1,
+            items: polygonRing,
+          },
+        },
+      },
+    },
+  },
+  params: { type: "object", required: ["id"], properties: { id: uuid } },
+} as const;
+
+export const linkProductToCoverageAreaSchema = {
+  body: {
+    type: "object",
+    required: ["product_id"],
+    additionalProperties: false,
+    properties: {
+      product_id:            uuid,
+      override_price_cents:  { type: "integer", minimum: 0 },
+    },
+  },
+  params: { type: "object", required: ["id"], properties: { id: uuid } },
+} as const;
+
+export const coverageCheckQuerySchema = {
+  querystring: {
+    type: "object",
+    required: ["lat", "lng"],
+    additionalProperties: false,
+    properties: {
+      lat: { type: "number", minimum: -90,  maximum: 90 },
+      lng: { type: "number", minimum: -180, maximum: 180 },
+    },
+  },
+} as const;
+

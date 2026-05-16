@@ -22,7 +22,7 @@ export function Layout() {
           <NavLink to="/technicians" className="app-nav-link">Technicians</NavLink>
           <NavLink to="/inventory" className="app-nav-link">Inventory</NavLink>
           <NavLink to="/catalog/products" className="app-nav-link">Catalog</NavLink>
-          <span className="app-nav-link app-nav-link-pending">Coverage Areas</span>
+          <NavLink to="/coverage-areas" className="app-nav-link">Coverage Areas</NavLink>
           <span className="app-nav-link app-nav-link-pending">Communications</span>
           <NavLink to="/reports" className="app-nav-link">Reports</NavLink>
           <span className="app-nav-link app-nav-link-pending">Network Map</span>

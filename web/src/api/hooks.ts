@@ -64,6 +64,11 @@ import type {
   OrgSettingsPatchInput,
   ReportSummary,
   ReportResult,
+  CoverageArea,
+  CoverageAreaDetail,
+  CoverageAreaCreateInput,
+  CoverageAreaPatchInput,
+  CoverageCheckResponse,
 } from "./types";
 
 type AccountActionResponse = ItemResponse<Account>;
@@ -1363,5 +1368,97 @@ export async function downloadCsv(
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+
+// ── Coverage Areas ─────────────────────────────────────────────────────
+
+export function useCoverageAreas(active?: boolean) {
+  const qs = active !== undefined ? `?active=${active}` : "";
+  return useQuery({
+    queryKey: ["coverage-areas", { active }],
+    queryFn: () => api.get<ListResponse<CoverageArea>>(`/coverage-areas${qs}`),
+  });
+}
+
+export function useCoverageArea(id: string | undefined) {
+  return useQuery({
+    queryKey: ["coverage-areas", id],
+    queryFn: () => api.get<ItemResponse<CoverageAreaDetail>>(`/coverage-areas/${id}`),
+    enabled: !!id,
+  });
+}
+
+export function useCreateCoverageArea() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CoverageAreaCreateInput) =>
+      api.post<ItemResponse<CoverageArea>>("/coverage-areas", input),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["coverage-areas"] });
+    },
+  });
+}
+
+export function usePatchCoverageArea() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...patch }: { id: string } & CoverageAreaPatchInput) =>
+      api.patch<ItemResponse<CoverageArea>>(`/coverage-areas/${id}`, patch),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["coverage-areas"] });
+      qc.invalidateQueries({ queryKey: ["coverage-areas", vars.id] });
+    },
+  });
+}
+
+export function useDeleteCoverageArea() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, hard }: { id: string; hard?: boolean }) =>
+      api.delete<{ data: { id: string } }>(`/coverage-areas/${id}${hard ? "?hard=true" : ""}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["coverage-areas"] });
+    },
+  });
+}
+
+export function useLinkProductToArea() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ areaId, product_id, override_price_cents }: {
+      areaId: string;
+      product_id: string;
+      override_price_cents?: number;
+    }) =>
+      api.post<{ data: { coverage_area_id: string; product_id: string } }>(
+        `/coverage-areas/${areaId}/products`,
+        { product_id, override_price_cents },
+      ),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["coverage-areas", vars.areaId] });
+      qc.invalidateQueries({ queryKey: ["coverage-areas"] });
+    },
+  });
+}
+
+export function useUnlinkProductFromArea() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ areaId, productId }: { areaId: string; productId: string }) =>
+      api.delete<{ data: { unlinked: boolean } }>(`/coverage-areas/${areaId}/products/${productId}`),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["coverage-areas", vars.areaId] });
+    },
+  });
+}
+
+export function useCheckCoverage(lat?: number, lng?: number) {
+  return useQuery({
+    queryKey: ["coverage-check", lat, lng],
+    queryFn: () =>
+      api.get<CoverageCheckResponse>(`/coverage-areas/check?lat=${lat}&lng=${lng}`),
+    enabled: lat !== undefined && lng !== undefined,
+  });
 }
 
