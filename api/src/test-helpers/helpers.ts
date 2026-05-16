@@ -69,6 +69,11 @@ export async function closeTestApp(
 export async function resetDb(db: Pool): Promise<void> {
   await db.query(`
     TRUNCATE
+      kb_article_tag,
+      kb_article,
+      webhook_delivery,
+      webhook_subscription,
+      api_key,
       customer_user,
       technician_schedule_exception,
       technician_schedule,
@@ -90,6 +95,8 @@ export async function resetDb(db: Pool): Promise<void> {
       provisioning_run,
       account_credit,
       billing_run,
+      communication_send,
+      communication_template,
       communication,
       activity,
       subscription,

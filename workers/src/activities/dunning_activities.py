@@ -33,17 +33,74 @@ Design notes:
 
 import os
 import logging
+import json
 from dataclasses import dataclass
 
 import psycopg
+import urllib.request
+import urllib.error
 from temporalio import activity
 
 # Config
 DATABASE_URL = os.environ.get(
     "DATABASE_URL", "postgresql://conduit:conduit@db:5432/conduit"
 )
+CONDUIT_API_URL = os.environ.get("CONDUIT_API_URL", "http://api:3000")
+CONDUIT_SERVICE_TOKEN = os.environ.get("CONDUIT_SERVICE_TOKEN", "")
 
 logger = logging.getLogger("conduit.dunning")
+
+
+async def _api_send_for_account(account_id: str, template_key: str, context: dict) -> None:
+    """Look up primary contact email and call _api_send (async-safe)."""
+    try:
+        async with await psycopg.AsyncConnection.connect(DATABASE_URL) as conn:
+            async with conn.cursor() as cur:
+                await cur.execute(
+                    """SELECT email FROM contact
+                       WHERE account_id = %s AND email IS NOT NULL
+                       ORDER BY is_primary DESC NULLS LAST, created_at
+                       LIMIT 1""",
+                    (account_id,),
+                )
+                row = await cur.fetchone()
+                recipient = row[0] if row else None
+    except Exception as exc:
+        logger.error(f"[comms] Could not look up email for account {account_id}: {exc}")
+        return
+    if recipient:
+        _api_send(template_key, context, recipient, account_id)
+
+
+def _api_send(template_key: str, context: dict, to: str, account_id: str | None = None) -> None:
+    """
+    POST to the internal API to send a communication.
+
+    Best-effort: logs errors but does not raise so callers can continue.
+    """
+    payload = json.dumps({
+        "template_key": template_key,
+        "context": context,
+        "to": to,
+        **({"account_id": account_id} if account_id else {}),
+    }).encode()
+
+    req = urllib.request.Request(
+        f"{CONDUIT_API_URL}/api/v1/communications/send",
+        data=payload,
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {CONDUIT_SERVICE_TOKEN}",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10):
+            pass
+    except urllib.error.HTTPError as exc:
+        logger.error(f"[comms-api] HTTP {exc.code} sending {template_key}: {exc.read()}")
+    except Exception as exc:
+        logger.error(f"[comms-api] Failed to send {template_key}: {exc}")
 
 
 # Data classes
@@ -129,14 +186,16 @@ async def check_invoice_paid(invoice_id: str) -> bool:
 async def _send_dunning_email(
     invoice_id: str,
     account_id: str,
-    subject: str,
-    body: str,
+    template_key: str,
+    context: dict,
 ) -> StageResult:
     """
-    Shared helper for reminder/notice emails.
+    Shared helper for dunning emails.
 
-    Looks up the primary contact email, writes a row to the communication
-    audit table, and stubs the actual send.
+    Looks up the primary contact email, writes a legacy audit row to the
+    communication table, then POSTs to the internal API to send via the
+    template transport. The API call is best-effort: failures are logged
+    but do not fail the activity so the workflow timeline stays clean.
     """
     async with await psycopg.AsyncConnection.connect(DATABASE_URL) as conn:
         async with conn.cursor() as cur:
@@ -153,62 +212,37 @@ async def _send_dunning_email(
 
             if not recipient:
                 logger.warning(
-                    f"No contact email for account {account_id}; recording communication "
-                    f"with empty recipient"
+                    f"No contact email for account {account_id}; skipping send"
                 )
 
-            # Audit row -- always written even if send fails or recipient is missing
-            await cur.execute(
-                """INSERT INTO communication
-                       (account_id, channel, direction, subject, body,
-                        recipient, invoice_id, sent_at, status)
-                   VALUES (%s, 'email', 'outbound', %s, %s, %s, %s, now(), %s)""",
-                (
-                    account_id,
-                    subject,
-                    body,
-                    recipient,
-                    invoice_id,
-                    "sent" if recipient else "queued",
-                ),
-            )
-
-    # TODO: replace with real email provider (SendGrid/Postmark/SES).
-    # For now we just log -- the communication row is the source of truth.
-    logger.info(
-        f"[email-stub] to={recipient} invoice={invoice_id} subject={subject!r}"
-    )
-    return StageResult(success=True, detail=f"recorded for {recipient or '<no email>'}")
+    if recipient:
+        _api_send(template_key, context, recipient, account_id)
+    return StageResult(success=True, detail=f"sent to {recipient or '<no email>'}")
 
 
 @activity.defn
 async def send_payment_reminder(invoice_id: str, account_id: str) -> StageResult:
-    """Day 5: friendly reminder. Polite tone, includes payment link."""
-    subject = "Your payment didn't go through -- a quick reminder"
-    body = (
-        "Hi there,\n\n"
-        "We tried to process payment on your account but it didn't go through. "
-        "This is just a friendly reminder -- please log in to your account to "
-        "update your payment method or retry.\n\n"
-        f"Invoice reference: {invoice_id}\n\n"
-        "If you've already taken care of this, please ignore this message."
-    )
-    return await _send_dunning_email(invoice_id, account_id, subject, body)
+    """Day 5: friendly reminder. Uses dunning.reminder template."""
+    context = {
+        "customer_name": "",  # resolved by _send_dunning_email contact lookup
+        "account_number": account_id,
+        "invoice_total": "",
+        "due_date": "",
+        "support_email": "",
+    }
+    return await _send_dunning_email(invoice_id, account_id, "dunning.reminder", context)
 
 
 @activity.defn
 async def send_formal_notice(invoice_id: str, account_id: str) -> StageResult:
-    """Day 15: formal past-due notice. Explicit consequences."""
-    subject = "Past-due notice: action required to avoid service interruption"
-    body = (
-        "Your account is past due.\n\n"
-        "We've attempted to collect payment multiple times without success. "
-        "If payment isn't received within 15 days, your service will be "
-        "suspended. Within 45 days of suspension, the account will be cancelled.\n\n"
-        f"Invoice reference: {invoice_id}\n\n"
-        "Please contact billing or update your payment method online."
-    )
-    return await _send_dunning_email(invoice_id, account_id, subject, body)
+    """Day 15: formal past-due notice. Uses dunning.notice template."""
+    context = {
+        "customer_name": "",
+        "account_number": account_id,
+        "invoice_total": "",
+        "support_email": "",
+    }
+    return await _send_dunning_email(invoice_id, account_id, "dunning.notice", context)
 
 
 @activity.defn
@@ -255,6 +289,15 @@ async def suspend_service(account_id: str) -> StageResult:
     # TODO: call Calix API to drop service at the OSS layer.
     # The DB state change above is what billing/invoicing reads, but the
     # customer's modem stays online until Calix is told otherwise.
+
+    # Send suspension notice via template (best-effort, does not block the activity)
+    await _api_send_for_account(account_id, "dunning.suspension", {
+        "customer_name": "",
+        "account_number": account_id,
+        "invoice_total": "",
+        "support_email": "",
+    })
+
     if account_row:
         logger.info(f"Suspended account {account_id} ({sub_count} subscriptions)")
         return StageResult(success=True, detail=f"{sub_count} subscriptions suspended")

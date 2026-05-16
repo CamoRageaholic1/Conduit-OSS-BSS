@@ -990,3 +990,159 @@ export const coverageCheckQuerySchema = {
   },
 } as const;
 
+// ── Communications ────────────────────────────────────────────────────
+
+const channelV2 = {
+  type: "string",
+  enum: ["email", "sms", "webhook"],
+} as const;
+
+export const createCommunicationTemplateSchema = {
+  body: {
+    type: "object",
+    required: ["key", "channel", "body"],
+    additionalProperties: false,
+    properties: {
+      key:         { type: "string", minLength: 1, maxLength: 100, pattern: "^[a-z0-9._-]+$" },
+      channel:     channelV2,
+      subject:     { oneOf: [{ type: "string", maxLength: 500 }, { type: "null" }] },
+      body:        { type: "string", minLength: 1 },
+      from_name:   { oneOf: [{ type: "string", maxLength: 200 }, { type: "null" }] },
+      from_email:  { oneOf: [{ type: "string", format: "email" }, { type: "null" }] },
+      is_active:   { type: "boolean" },
+      description: { oneOf: [{ type: "string", maxLength: 500 }, { type: "null" }] },
+    },
+  },
+} as const;
+
+export const patchCommunicationTemplateSchema = {
+  body: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      subject:     { oneOf: [{ type: "string", maxLength: 500 }, { type: "null" }] },
+      body:        { type: "string", minLength: 1 },
+      from_name:   { oneOf: [{ type: "string", maxLength: 200 }, { type: "null" }] },
+      from_email:  { oneOf: [{ type: "string", format: "email" }, { type: "null" }] },
+      is_active:   { type: "boolean" },
+      description: { oneOf: [{ type: "string", maxLength: 500 }, { type: "null" }] },
+    },
+  },
+  params: { type: "object", required: ["id"], properties: { id: uuid } },
+} as const;
+
+export const communicationTemplateListQuerySchema = {
+  querystring: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      channel: channelV2,
+      active:  { type: "string", enum: ["true", "false"] },
+    },
+  },
+} as const;
+
+export const communicationSendListQuerySchema = {
+  querystring: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      account_id:   { type: "string" },
+      template_key: { type: "string" },
+      channel:      channelV2,
+      status:       { type: "string" },
+      from:         { type: "string", format: "date-time" },
+      to:           { type: "string", format: "date-time" },
+      limit:        { type: "integer", minimum: 1, maximum: 200 },
+      offset:       { type: "integer", minimum: 0 },
+    },
+  },
+} as const;
+
+export const communicationPreviewSchema = {
+  body: {
+    type: "object",
+    required: ["template_key", "context"],
+    additionalProperties: false,
+    properties: {
+      template_key: { type: "string", minLength: 1 },
+      context:      { type: "object", additionalProperties: { type: "string" } },
+      to:           { type: "string" },
+    },
+  },
+} as const;
+
+export const communicationSendSchema = {
+  body: {
+    type: "object",
+    required: ["template_key", "context", "to"],
+    additionalProperties: false,
+    properties: {
+      template_key: { type: "string", minLength: 1 },
+      context:      { type: "object", additionalProperties: { type: "string" } },
+      to:           { type: "string", minLength: 1 },
+      account_id:   uuid,
+    },
+  },
+} as const;
+
+
+const webhookUrl = {
+  type: "string",
+  format: "uri",
+  pattern: "^https?://",
+  maxLength: 500,
+} as const;
+
+export const createApiKeySchema = {
+  body: {
+    type: "object",
+    required: ["name", "scopes"],
+    additionalProperties: false,
+    properties: {
+      name: { type: "string", minLength: 1, maxLength: 200 },
+      scopes: {
+        type: "array",
+        items: { type: "string" },
+        minItems: 1,
+      },
+      expires_at: { type: "string", format: "date-time" },
+      notes: { type: "string", maxLength: 2000 },
+    },
+  },
+} as const;
+export const createWebhookSubscriptionSchema = {
+  body: {
+    type: "object",
+    required: ["name", "url", "event_types"],
+    additionalProperties: false,
+    properties: {
+      name: { type: "string", minLength: 1, maxLength: 200 },
+      url: webhookUrl,
+      event_types: {
+        type: "array",
+        items: { type: "string" },
+        minItems: 1,
+      },
+      description: { type: "string", maxLength: 2000 },
+    },
+  },
+} as const;
+export const patchWebhookSubscriptionSchema = {
+  body: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      name: { type: "string", minLength: 1, maxLength: 200 },
+      url: webhookUrl,
+      event_types: {
+        type: "array",
+        items: { type: "string" },
+        minItems: 1,
+      },
+      is_active: { type: "boolean" },
+      description: { oneOf: [{ type: "string", maxLength: 2000 }, { type: "null" }] },
+    },
+  },
+  params: { type: "object", required: ["id"], properties: { id: uuid } },
+} as const;
