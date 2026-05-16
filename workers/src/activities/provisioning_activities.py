@@ -258,7 +258,7 @@ async def send_welcome_email(account_id: str) -> StageResult:
             pass
         logger.info(f"[provisioning] Welcome email queued for {recipient}")
     except urllib.error.HTTPError as exc:
-        logger.error(f"[provisioning] Failed to send welcome email HTTP {exc.code}: {exc.read()}")
+        logger.error(f"[provisioning] Failed to send welcome email HTTP {exc.code}: {exc.read().decode('utf-8', errors='replace')}")
     except Exception as exc:
         logger.error(f"[provisioning] Failed to send welcome email: {exc}")
 
