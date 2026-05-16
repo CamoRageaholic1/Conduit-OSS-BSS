@@ -70,7 +70,18 @@ export async function settingsRoutes(app: FastifyInstance) {
   }, async (request, reply) => {
     const body = request.body as Partial<Omit<SettingsRow, "id" | "created_at" | "updated_at">>;
 
-    const keys = Object.keys(body) as (keyof typeof body)[];
+    // Defense-in-depth: even though AJV with additionalProperties:false
+    // rejects unknown body keys, also filter here so the SQL builder
+    // can never interpolate an attacker-controlled column name if
+    // schema validation is ever bypassed or relaxed.
+    const ALLOWED_COLUMNS = new Set<string>([
+      "org_name", "bills_from_name", "bills_from_email", "bills_from_phone",
+      "support_email", "support_phone", "mailing_address",
+      "default_ticket_queue", "business_hours", "time_zone",
+      "currency", "invoice_terms_days", "invoice_footer_text",
+    ]);
+    const keys = (Object.keys(body) as (keyof typeof body)[])
+      .filter((k) => ALLOWED_COLUMNS.has(k as string));
     if (keys.length === 0) {
       const r = await db.query("SELECT * FROM org_settings WHERE id = 1");
       return reply.send({ data: r.rows[0] });
