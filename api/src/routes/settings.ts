@@ -109,9 +109,12 @@ export async function settingsRoutes(app: FastifyInstance) {
       diff[k] = { before: (beforeRow as any)[k], after: (updated as any)[k] };
     }
 
+    // entity_id is UUID-typed; org_settings is a singleton integer-key
+    // row, so leave entity_id NULL and let the entity_type + details
+    // describe the change.
     await db.query(
-      `INSERT INTO activity (actor, action, entity_type, entity_id, details)
-       VALUES ($1, 'update_settings', 'org_settings', '1', $2)`,
+      `INSERT INTO activity (actor, action, entity_type, details)
+       VALUES ($1, 'update_settings', 'org_settings', $2)`,
       [actorFromRequest(request), JSON.stringify(diff)],
     );
 

@@ -14,8 +14,15 @@ import Fastify, {
 import cors from "@fastify/cors";
 import sensible from "@fastify/sensible";
 import jwt from "@fastify/jwt";
-import type { Pool } from "pg";
+import { types as pgTypes, Pool } from "pg";
 import type { Client as TemporalClient } from "@temporalio/client";
+
+// pg returns BIGINT (OID 20) and NUMERIC (OID 1700) as strings by default
+// to dodge JS precision loss. Our *_cents columns are BIGINT but never
+// exceed Number.MAX_SAFE_INTEGER; routes + tests expect numbers. Parse
+// as Number globally so route handlers and tests see numeric values.
+pgTypes.setTypeParser(20, (v) => parseInt(v, 10));
+pgTypes.setTypeParser(1700, (v) => parseFloat(v));
 
 import { healthRoutes } from "./routes/health.js";
 import { authRoutes } from "./routes/auth.js";
