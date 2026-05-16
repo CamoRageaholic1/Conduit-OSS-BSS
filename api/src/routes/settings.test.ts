@@ -14,6 +14,7 @@
 
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { invalidateSettingsCache } from "./settings.js";
 import {
   authHeader,
   closeTestApp,
@@ -36,8 +37,10 @@ describe("settings", () => {
   });
   afterEach(async () => {
     await resetDb(ctx.db);
-    // Reset the module-level cache between tests.
-    vi.resetModules();
+    // vi.resetModules() doesn't touch the already-loaded module
+    // instance that the Fastify app holds. Use the exported cache
+    // invalidator to clear the in-process cache between tests.
+    invalidateSettingsCache();
   });
 
   async function asAdmin(email = "admin@example.com"): Promise<string> {
