@@ -24,14 +24,14 @@ export function Layout() {
           <NavLink to="/catalog/products" className="app-nav-link">Catalog</NavLink>
           <span className="app-nav-link app-nav-link-pending">Coverage Areas</span>
           <span className="app-nav-link app-nav-link-pending">Communications</span>
-          <span className="app-nav-link app-nav-link-pending">Reports</span>
+          <NavLink to="/reports" className="app-nav-link">Reports</NavLink>
           <span className="app-nav-link app-nav-link-pending">Network Map</span>
           <span className="app-nav-link app-nav-link-pending">Knowledge Base</span>
-          <span className="app-nav-link app-nav-link-pending">Users</span>
+          <NavLink to="/users" className="app-nav-link">Users</NavLink>
           <NavLink to="/workflows/provisioning" className="app-nav-link">Workflows</NavLink>
           <NavLink to="/audit" className="app-nav-link">Audit Log</NavLink>
           <span className="app-nav-link app-nav-link-pending">Integrations</span>
-          <span className="app-nav-link app-nav-link-pending">Settings</span>
+          <NavLink to="/settings" className="app-nav-link">Settings</NavLink>
         </nav>
 
         <div className="app-user">
