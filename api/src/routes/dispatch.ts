@@ -251,16 +251,15 @@ export async function dispatchRoutes(app: FastifyInstance) {
       );
       const assignment = r.rows[0];
 
-      // Auto-bump ticket to 'assigned' and set assigned_to for back-compat
+      // Auto-bump ticket to 'assigned' when it was still 'new'. We do NOT
+      // write tech.id into ticket.assigned_to -- that column FKs to
+      // app_user (operator who claimed the ticket) and technicians are
+      // a different entity. The dispatch_assignment row is the canonical
+      // ticket↔tech link.
       if (ticket.status === "new") {
         await db.query(
-          `UPDATE ticket SET status = 'assigned', assigned_to = $1, updated_at = now() WHERE id = $2`,
-          [tech.id, ticketId],
-        );
-      } else {
-        await db.query(
-          `UPDATE ticket SET assigned_to = $1, updated_at = now() WHERE id = $2`,
-          [tech.id, ticketId],
+          `UPDATE ticket SET status = 'assigned', updated_at = now() WHERE id = $1`,
+          [ticketId],
         );
       }
 

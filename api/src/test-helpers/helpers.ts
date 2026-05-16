@@ -74,6 +74,8 @@ export async function resetDb(db: Pool): Promise<void> {
       technician_schedule,
       dispatch_assignment,
       technician,
+      product_coverage,
+      coverage_area,
       bundle_product,
       bundle,
       discount,
