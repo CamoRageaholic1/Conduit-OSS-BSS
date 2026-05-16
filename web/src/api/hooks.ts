@@ -69,6 +69,14 @@ import type {
   CoverageAreaCreateInput,
   CoverageAreaPatchInput,
   CoverageCheckResponse,
+  ApiKey,
+  ApiKeyCreateInput,
+  ApiKeyCreateResponse,
+  WebhookSubscription,
+  WebhookSubscriptionCreateInput,
+  WebhookSubscriptionCreateResponse,
+  WebhookSubscriptionPatchInput,
+  WebhookDelivery,
 } from "./types";
 
 type AccountActionResponse = ItemResponse<Account>;
@@ -1461,4 +1469,338 @@ export function useCheckCoverage(lat?: number, lng?: number) {
     enabled: lat !== undefined && lng !== undefined,
   });
 }
+
+// ── Communications ─────────────────────────────────────────────────────
+
+import type {
+  CommunicationTemplate,
+  CommunicationTemplateCreateInput,
+  CommunicationTemplatePatchInput,
+  CommunicationSend,
+  CommunicationPreview,
+  CommunicationSendFilters,
+} from "./types";
+
+export function useCommunicationTemplates(params: { channel?: string; active?: boolean } = {}) {
+  const qs = new URLSearchParams();
+  if (params.channel) qs.set("channel", params.channel);
+  if (params.active !== undefined) qs.set("active", String(params.active));
+  const queryStr = qs.toString();
+  return useQuery({
+    queryKey: ["communication-templates", queryStr],
+    queryFn: () =>
+      api.get<ListResponse<CommunicationTemplate>>(
+        `/communication-templates${queryStr ? "?" + queryStr : ""}`,
+      ),
+  });
+}
+
+export function useCommunicationTemplate(id: string | undefined) {
+  return useQuery({
+    queryKey: ["communication-templates", id],
+    queryFn: () =>
+      api.get<ItemResponse<CommunicationTemplate>>(`/communication-templates/${id}`),
+    enabled: !!id,
+  });
+}
+
+export function useCreateTemplate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CommunicationTemplateCreateInput) =>
+      api.post<ItemResponse<CommunicationTemplate>>("/communication-templates", input),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["communication-templates"] }); },
+  });
+}
+
+export function usePatchTemplate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: CommunicationTemplatePatchInput }) =>
+      api.patch<ItemResponse<CommunicationTemplate>>(`/communication-templates/${id}`, patch),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["communication-templates"] });
+      qc.invalidateQueries({ queryKey: ["communication-templates", vars.id] });
+    },
+  });
+}
+
+export function useDeleteTemplate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, hard }: { id: string; hard?: boolean }) =>
+      api.delete<ItemResponse<CommunicationTemplate>>(
+        `/communication-templates/${id}${hard ? "?hard=true" : ""}`,
+      ),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["communication-templates"] }); },
+  });
+}
+
+export function useCommunicationSends(filters: CommunicationSendFilters = {}) {
+  const qs = new URLSearchParams();
+  if (filters.account_id)   qs.set("account_id",   filters.account_id);
+  if (filters.template_key) qs.set("template_key", filters.template_key);
+  if (filters.channel)      qs.set("channel",       filters.channel);
+  if (filters.status)       qs.set("status",        filters.status);
+  if (filters.from)         qs.set("from",          filters.from);
+  if (filters.to)           qs.set("to",            filters.to);
+  qs.set("limit",  String(filters.limit  ?? 50));
+  qs.set("offset", String(filters.offset ?? 0));
+  const queryStr = qs.toString();
+  return useQuery({
+    queryKey: ["communications", queryStr],
+    queryFn: () => api.get<ListResponse<CommunicationSend>>(`/communications?${queryStr}`),
+    placeholderData: (prev) => prev,
+  });
+}
+
+export function useCommunicationSend(id: string | undefined) {
+  return useQuery({
+    queryKey: ["communications", id],
+    queryFn: () => api.get<ItemResponse<CommunicationSend>>(`/communications/${id}`),
+    enabled: !!id,
+  });
+}
+
+export function usePreviewCommunication() {
+  return useMutation({
+    mutationFn: ({
+      template_key,
+      context,
+      to,
+    }: {
+      template_key: string;
+      context: Record<string, string>;
+      to?: string;
+    }) =>
+      api.post<ItemResponse<CommunicationPreview>>("/communications/preview", {
+        template_key,
+        context,
+        ...(to ? { to } : {}),
+      }),
+  });
+}
+
+export function useSendCommunication() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      template_key,
+      context,
+      to,
+      account_id,
+    }: {
+      template_key: string;
+      context: Record<string, string>;
+      to: string;
+      account_id?: string;
+    }) =>
+      api.post<ItemResponse<CommunicationSend>>("/communications/send", {
+        template_key,
+        context,
+        to,
+        ...(account_id ? { account_id } : {}),
+      }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["communications"] }); },
+  });
+}
+
+// ── Integrations: API Keys ────────────────────────────────────────────
+
+export function useApiKeys() {
+  return useQuery({
+    queryKey: ["api-keys"],
+    queryFn: () => api.get<{ data: ApiKey[]; count: number }>("/api-keys"),
+  });
+}
+
+export function useCreateApiKey() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ApiKeyCreateInput) =>
+      api.post<ApiKeyCreateResponse>("/api-keys", input),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["api-keys"] }); },
+  });
+}
+
+export function useRevokeApiKey() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      api.post<{ data: { id: string } }>(`/api-keys/${id}/revoke`, {}),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["api-keys"] }); },
+  });
+}
+
+export function useDeleteApiKey() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete<void>(`/api-keys/${id}`),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["api-keys"] }); },
+  });
+}
+
+// ── Integrations: Webhook Subscriptions ──────────────────────────────
+
+export function useWebhookSubscriptions() {
+  return useQuery({
+    queryKey: ["webhook-subscriptions"],
+    queryFn: () => api.get<{ data: WebhookSubscription[]; count: number }>("/webhook-subscriptions"),
+  });
+}
+
+export function useCreateWebhookSubscription() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: WebhookSubscriptionCreateInput) =>
+      api.post<WebhookSubscriptionCreateResponse>("/webhook-subscriptions", input),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["webhook-subscriptions"] }); },
+  });
+}
+
+export function usePatchWebhookSubscription() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: WebhookSubscriptionPatchInput }) =>
+      api.patch<{ data: WebhookSubscription }>(`/webhook-subscriptions/${id}`, patch),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["webhook-subscriptions"] }); },
+  });
+}
+
+export function useDeleteWebhookSubscription() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete<void>(`/webhook-subscriptions/${id}`),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["webhook-subscriptions"] }); },
+  });
+}
+
+export function useTestWebhookDelivery() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      api.post<{ data: WebhookDelivery }>(`/webhook-subscriptions/${id}/test`, {}),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["webhook-deliveries"] }); },
+  });
+}
+
+// ── Integrations: Webhook Deliveries ─────────────────────────────────
+
+export function useWebhookDeliveries(subscriptionId?: string) {
+  const qs = subscriptionId ? `?subscription_id=${subscriptionId}` : "";
+  return useQuery({
+    queryKey: ["webhook-deliveries", subscriptionId],
+    queryFn: () => api.get<{ data: WebhookDelivery[]; count: number }>(`/webhook-deliveries${qs}`),
+  });
+}
+
+export function useWebhookDelivery(id: string) {
+  return useQuery({
+    queryKey: ["webhook-deliveries", id],
+    queryFn: () => api.get<{ data: WebhookDelivery }>(`/webhook-deliveries/${id}`),
+    enabled: !!id,
+  });
+}
+
+export function useRetryWebhookDelivery() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      api.post<{ data: WebhookDelivery }>(`/webhook-deliveries/${id}/retry`, {}),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["webhook-deliveries"] }); },
+  });
+}
+
+// ── Knowledge Base ─────────────────────────────────────────────────────
+
+import type {
+  KbArticle,
+  KbArticleCreateInput,
+  KbArticlePatchInput,
+  KbTag,
+} from "./types";
+
+export function useKbTags() {
+  return useQuery({
+    queryKey: ["kb-tags"],
+    queryFn: () => api.get<ListResponse<KbTag>>("/kb/tags"),
+  });
+}
+
+interface UseKbArticlesParams {
+  tag?: string;
+  q?: string;
+  published?: string;
+}
+
+export function useKbArticles(params: UseKbArticlesParams = {}) {
+  const qs = new URLSearchParams();
+  if (params.tag) qs.set("tag", params.tag);
+  if (params.q) qs.set("q", params.q);
+  if (params.published !== undefined) qs.set("published", params.published);
+  const queryStr = qs.toString();
+  return useQuery({
+    queryKey: ["kb-articles", params],
+    queryFn: () =>
+      api.get<ListResponse<KbArticle>>(
+        `/kb/articles${queryStr ? `?${queryStr}` : ""}`,
+      ),
+  });
+}
+
+export function useKbArticle(slug: string | undefined) {
+  return useQuery({
+    queryKey: ["kb-articles", slug],
+    queryFn: () => api.get<ItemResponse<KbArticle>>(`/kb/articles/${slug}`),
+    enabled: !!slug,
+  });
+}
+
+export function useCreateKbArticle() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: KbArticleCreateInput) =>
+      api.post<ItemResponse<KbArticle>>("/kb/articles", input),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["kb-articles"] }); },
+  });
+}
+
+export function usePatchKbArticle() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ slug, patch }: { slug: string; patch: KbArticlePatchInput }) =>
+      api.patch<ItemResponse<KbArticle>>(`/kb/articles/${slug}`, patch),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["kb-articles"] });
+      qc.invalidateQueries({ queryKey: ["kb-articles", vars.slug] });
+    },
+  });
+}
+
+export function useDeleteKbArticle() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (slug: string) => api.delete<void>(`/kb/articles/${slug}`),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["kb-articles"] }); },
+  });
+}
+
+export function useKbPublish() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (slug: string) =>
+      api.post<ItemResponse<KbArticle>>(`/kb/articles/${slug}/publish`, {}),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["kb-articles"] }); },
+  });
+}
+
+export function useKbUnpublish() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (slug: string) =>
+      api.post<ItemResponse<KbArticle>>(`/kb/articles/${slug}/unpublish`, {}),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["kb-articles"] }); },
+  });
+}
+
 

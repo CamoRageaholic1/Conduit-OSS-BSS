@@ -46,6 +46,20 @@ import { NewCoverageArea } from "./routes/NewCoverageArea";
 import { UsersList } from "./routes/UsersList";
 import { UserNew } from "./routes/UserNew";
 import { UserDetail } from "./routes/UserDetail";
+import { IntegrationsLayout } from "./routes/integrations/IntegrationsLayout";
+import { ApiKeysList } from "./routes/integrations/ApiKeysList";
+import { NewApiKey } from "./routes/integrations/NewApiKey";
+import { WebhookSubscriptionsList } from "./routes/integrations/WebhookSubscriptionsList";
+import { NewWebhookSubscription } from "./routes/integrations/NewWebhookSubscription";
+import { WebhookDeliveries } from "./routes/integrations/WebhookDeliveries";
+import { TemplatesList } from "./routes/communications/TemplatesList";
+import { TemplateDetail } from "./routes/communications/TemplateDetail";
+import { NewTemplate } from "./routes/communications/NewTemplate";
+import { SendsHistory } from "./routes/communications/SendsHistory";
+import { KnowledgeBase } from "./routes/kb/KnowledgeBase";
+import { ArticleDetail as KbArticleDetail } from "./routes/kb/ArticleDetail";
+import { NewArticle as NewKbArticle } from "./routes/kb/NewArticle";
+import { EditArticle as EditKbArticle } from "./routes/kb/EditArticle";
 import { CustomerAuthProvider } from "./customer/auth/CustomerAuthContext";
 import { CustomerRequireAuth } from "./customer/auth/CustomerRequireAuth";
 import { CustomerLayout } from "./customer/CustomerLayout";
@@ -107,6 +121,27 @@ export function App() {
         <Route path="users" element={<UsersList />} />
         <Route path="users/new" element={<UserNew />} />
         <Route path="users/:id" element={<UserDetail />} />
+        <Route path="integrations" element={<IntegrationsLayout />}>
+          <Route index element={<Navigate to="/integrations/api-keys" replace />} />
+          <Route path="api-keys" element={<ApiKeysList />} />
+          <Route path="api-keys/new" element={<NewApiKey />} />
+          <Route path="webhooks" element={<WebhookSubscriptionsList />} />
+          <Route path="webhooks/new" element={<NewWebhookSubscription />} />
+          <Route path="deliveries" element={<WebhookDeliveries />} />
+        </Route>
+        <Route path="communications">
+          <Route index element={<Navigate to="/communications/templates" replace />} />
+          <Route path="templates" element={<TemplatesList />} />
+          <Route path="templates/new" element={<NewTemplate />} />
+          <Route path="templates/:id" element={<TemplateDetail />} />
+          <Route path="sends" element={<SendsHistory />} />
+        </Route>
+        <Route path="kb">
+          <Route index element={<KnowledgeBase />} />
+          <Route path="new" element={<NewKbArticle />} />
+          <Route path=":slug" element={<KbArticleDetail />} />
+          <Route path=":slug/edit" element={<EditKbArticle />} />
+        </Route>
         <Route path="catalog" element={<CatalogLayout />}>
           <Route index element={<Navigate to="/catalog/products" replace />} />
           <Route path="products" element={<Products />} />

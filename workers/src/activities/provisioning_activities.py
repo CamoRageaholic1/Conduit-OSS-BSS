@@ -22,8 +22,11 @@ gate state changes.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
+import urllib.request
+import urllib.error
 import uuid
 from dataclasses import dataclass
 
@@ -33,6 +36,8 @@ from temporalio import activity
 DATABASE_URL = os.environ.get(
     "DATABASE_URL", "postgresql://conduit:conduit@localhost:5432/conduit"
 )
+CONDUIT_API_URL = os.environ.get("CONDUIT_API_URL", "http://api:3000")
+CONDUIT_SERVICE_TOKEN = os.environ.get("CONDUIT_SERVICE_TOKEN", "")
 
 logger = logging.getLogger("conduit.provisioning")
 
@@ -209,7 +214,7 @@ async def activate_via_calix(account_id: str, run_id: str) -> str:
 
 @activity.defn
 async def send_welcome_email(account_id: str) -> StageResult:
-    """Drop a welcome row into communication. Email send is stubbed."""
+    """Send welcome email via the communications template API."""
     async with await psycopg.AsyncConnection.connect(DATABASE_URL) as conn:
         async with conn.cursor() as cur:
             await cur.execute(
@@ -222,32 +227,42 @@ async def send_welcome_email(account_id: str) -> StageResult:
             row = await cur.fetchone()
             recipient = row[0] if row else None
 
-            subject = "Welcome to Conduit -- your service is live"
-            body = (
-                "Welcome!\n\n"
-                "Your service is now active. You should be able to connect "
-                "to your modem/router immediately. Your first bill will arrive "
-                "around the start of next month.\n\n"
-                "If you have any trouble, reply to this email or call support."
-            )
-            await cur.execute(
-                """INSERT INTO communication
-                       (account_id, channel, direction, subject, body,
-                        recipient, sent_at, status)
-                   VALUES (%s, 'email', 'outbound', %s, %s, %s, now(), %s)""",
-                (
-                    account_id, subject, body, recipient,
-                    "sent" if recipient else "queued",
-                ),
-            )
-            await conn.commit()
+    if not recipient:
+        logger.warning(f"[provisioning] No contact email for account {account_id}; skipping welcome")
+        return StageResult(success=True, detail="no email on file")
 
-    # TODO: real email provider (SendGrid/Postmark/SES). Communication row
-    # is source of truth regardless.
-    logger.info(
-        f"[email-stub] welcome to={recipient or '<no email>'} account={account_id}"
+    # Call the internal API to send via template (best-effort)
+    payload = json.dumps({
+        "template_key": "provisioning.welcome",
+        "context": {
+            "customer_name": "",
+            "account_number": account_id,
+            "support_email": "",
+            "bills_from_name": "",
+        },
+        "to": recipient,
+        "account_id": account_id,
+    }).encode()
+
+    req = urllib.request.Request(
+        f"{CONDUIT_API_URL}/api/v1/communications/send",
+        data=payload,
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {CONDUIT_SERVICE_TOKEN}",
+        },
+        method="POST",
     )
-    return StageResult(success=True, detail=f"recorded for {recipient or '<no email>'}")
+    try:
+        with urllib.request.urlopen(req, timeout=10):
+            pass
+        logger.info(f"[provisioning] Welcome email queued for {recipient}")
+    except urllib.error.HTTPError as exc:
+        logger.error(f"[provisioning] Failed to send welcome email HTTP {exc.code}: {exc.read()}")
+    except Exception as exc:
+        logger.error(f"[provisioning] Failed to send welcome email: {exc}")
+
+    return StageResult(success=True, detail=f"sent to {recipient}")
 
 
 @activity.defn

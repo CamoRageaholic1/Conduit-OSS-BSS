@@ -795,3 +795,221 @@ export interface CoverageCheckResponse {
   area_ids: string[];
   available_product_ids: string[];
 }
+
+// ── Communications ────────────────────────────────────────────────────
+
+export type CommunicationChannelV2 = "email" | "sms" | "webhook";
+
+export interface CommunicationTemplate {
+  id: string;
+  key: string;
+  channel: CommunicationChannelV2;
+  subject: string | null;
+  body: string;
+  from_name: string | null;
+  from_email: string | null;
+  is_active: boolean;
+  description: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CommunicationTemplateCreateInput {
+  key: string;
+  channel: CommunicationChannelV2;
+  subject?: string | null;
+  body: string;
+  from_name?: string | null;
+  from_email?: string | null;
+  is_active?: boolean;
+  description?: string | null;
+}
+
+export interface CommunicationTemplatePatchInput {
+  subject?: string | null;
+  body?: string;
+  from_name?: string | null;
+  from_email?: string | null;
+  is_active?: boolean;
+  description?: string | null;
+}
+
+export interface CommunicationSend {
+  id: string;
+  account_id: string | null;
+  template_id: string | null;
+  template_key: string | null;
+  channel: CommunicationChannelV2;
+  to_address: string;
+  subject: string | null;
+  rendered_body: string;
+  status: "pending" | "sent" | "failed" | "simulated";
+  transport: string;
+  provider_message_id: string | null;
+  error_message: string | null;
+  context_json: Record<string, string> | null;
+  triggered_by: string;
+  triggered_at: string;
+  delivered_at: string | null;
+}
+
+export interface CommunicationPreview {
+  subject: string | null;
+  body: string;
+}
+
+export interface CommunicationSendFilters {
+  account_id?: string;
+  template_key?: string;
+  channel?: CommunicationChannelV2;
+  status?: string;
+  from?: string;
+  to?: string;
+  limit?: number;
+  offset?: number;
+}
+
+// ── Integrations ──────────────────────────────────────────────────────
+
+export type ApiKeyScope =
+  | "tickets:read"
+  | "accounts:read"
+  | "dispatch:read"
+  | string; // allow any future scope
+
+export type IntegrationEventType =
+  | "ticket.created"
+  | "ticket.transitioned"
+  | "dispatch.scheduled"
+  | "dispatch.completed"
+  | "invoice.paid"
+  | "account.created"
+  | "*";
+
+export interface ApiKey {
+  id: string;
+  name: string;
+  prefix: string;
+  scopes: ApiKeyScope[];
+  created_by: string;
+  expires_at: string | null;
+  last_used_at: string | null;
+  revoked_at: string | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ApiKeyCreateInput {
+  name: string;
+  scopes: ApiKeyScope[];
+  expires_at?: string;
+  notes?: string;
+}
+
+export interface ApiKeyCreateResponse {
+  data: ApiKey;
+  plaintext_token: string;
+}
+
+export interface WebhookSubscription {
+  id: string;
+  name: string;
+  url: string;
+  event_types: IntegrationEventType[];
+  is_active: boolean;
+  description: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WebhookSubscriptionCreateInput {
+  name: string;
+  url: string;
+  event_types: IntegrationEventType[];
+  description?: string;
+}
+
+export interface WebhookSubscriptionCreateResponse {
+  data: WebhookSubscription;
+  signing_secret: string;
+}
+
+export interface WebhookSubscriptionPatchInput {
+  name?: string;
+  url?: string;
+  event_types?: IntegrationEventType[];
+  is_active?: boolean;
+  description?: string | null;
+}
+
+export type WebhookDeliveryStatus = "pending" | "success" | "failed";
+
+export interface WebhookDelivery {
+  id: string;
+  subscription_id: string;
+  event_type: string;
+  event_id: string | null;
+  payload: Record<string, unknown>;
+  status: WebhookDeliveryStatus;
+  http_status: number | null;
+  response_body: string | null;
+  attempt: number;
+  error_message: string | null;
+  triggered_at: string;
+  delivered_at: string | null;
+}
+
+// ── Knowledge Base ────────────────────────────────────────────────────
+
+export interface KbTag {
+  id?: string;
+  slug: string;
+  name: string;
+  article_count?: number;
+}
+
+export interface KbArticleTagRef {
+  slug: string;
+  name: string;
+}
+
+export interface KbArticle {
+  id: string;
+  slug: string;
+  title: string;
+  summary: string | null;
+  body: string;
+  is_published: boolean;
+  author: string | null;
+  view_count: number;
+  created_at: string;
+  updated_at: string;
+  tags: KbArticleTagRef[];
+}
+
+export interface KbArticleCreateInput {
+  title: string;
+  slug?: string;
+  summary?: string;
+  body: string;
+  is_published?: boolean;
+  tag_slugs?: string[];
+}
+
+export interface KbArticlePatchInput {
+  title?: string;
+  slug?: string;
+  summary?: string;
+  body?: string;
+  is_published?: boolean;
+}
+
+export interface KbSearchHit {
+  slug: string;
+  title: string;
+  summary: string | null;
+  rank: number;
+  tags: KbArticleTagRef[];
+}

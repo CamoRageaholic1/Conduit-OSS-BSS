@@ -38,6 +38,7 @@ import {
   transitionTicketSchema,
 } from "../schemas.js";
 import { actorFromRequest, requireOperator } from "../auth-guards.js";
+import { sendCommunication } from "../services/comms.js";
 
 const TASK_QUEUE = "conduit-main";
 const slaWorkflowId = (ticketId: string) => `sla-${ticketId}`;
@@ -436,14 +437,57 @@ export async function ticketRoutes(app: FastifyInstance) {
         ],
       );
 
-      // First operator comment counts as first response
-      if (!existing.first_response_at) {
-        await db.query(
-          `UPDATE ticket SET first_response_at = now(), updated_at = now()
-            WHERE id = $1`,
-          [id],
-        );
+      // First operator comment counts as first response. Atomic check-and-set
+      // via UPDATE ... WHERE first_response_at IS NULL RETURNING id so two
+      // concurrent first comments can't both observe NULL and both fire the
+      // send. Exactly one of them gets `wonFirstResponse = true`.
+      const firstResUpd = await db.query(
+        `UPDATE ticket SET first_response_at = now(), updated_at = now()
+          WHERE id = $1 AND first_response_at IS NULL
+          RETURNING id`,
+        [id],
+      );
+      const wonFirstResponse = (firstResUpd.rowCount ?? 0) > 0;
+
+      // On first customer-visible reply, send the ticket.first_reply template
+      // to the account's primary contact. Best-effort: failure logs and continues.
+      if (wonFirstResponse && body.is_customer_visible && existing.account_id) {
+        try {
+          const ctxRes = await db.query(
+            `SELECT
+                c.email          AS contact_email,
+                trim(coalesce(c.first_name,'') || ' ' || coalesce(c.last_name,'')) AS contact_name,
+                s.support_email  AS support_email,
+                s.bills_from_name AS bills_from_name
+               FROM contact c
+               LEFT JOIN org_settings s ON s.id = 1
+              WHERE c.account_id = $1 AND c.email IS NOT NULL
+              ORDER BY c.is_primary DESC NULLS LAST, c.created_at
+              LIMIT 1`,
+            [existing.account_id],
+          );
+          const row = ctxRes.rows[0];
+          if (row?.contact_email) {
+            await sendCommunication({
+              db,
+              templateKey: "ticket.first_reply",
+              context: {
+                customer_name:   row.contact_name || "Customer",
+                ticket_number:   existing.ticket_number,
+                ticket_subject:  existing.subject,
+                support_email:   row.support_email ?? "",
+                bills_from_name: row.bills_from_name ?? "",
+              },
+              to: row.contact_email,
+              accountId: existing.account_id,
+              triggeredBy: actorFromRequest(request),
+            });
+          }
+        } catch (err: unknown) {
+          app.log.warn(`ticket.first_reply send failed for ticket ${id}: ${(err as Error).message}`);
+        }
       }
+
       return reply.status(201).send({ data: r.rows[0] });
     },
   );
