@@ -728,3 +728,17 @@ export interface ReportResult<R = Record<string, unknown>> {
   rows: R[];
   summary?: Record<string, unknown>;
 }
+
+// ── Reports ──────────────────────────────────────────────────────────
+
+export interface ReportSummary {
+  name: string;
+  description: string;
+  parameters: string[];
+}
+
+export interface ReportResult<R = Record<string, unknown>> {
+  metadata: Record<string, unknown>;
+  rows: R[];
+  summary?: Record<string, unknown>;
+}
