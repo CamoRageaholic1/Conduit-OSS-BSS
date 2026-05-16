@@ -96,9 +96,12 @@ export async function resetDb(db: Pool): Promise<void> {
       account,
       service_location,
       property,
-      app_user
+      app_user,
+      org_settings
     RESTART IDENTITY CASCADE
   `);
+  // Re-seed the singleton so each test sees default settings values.
+  await db.query(`INSERT INTO org_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING`);
 }
 
 export async function createUserDirect(

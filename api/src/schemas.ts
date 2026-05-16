@@ -756,3 +756,136 @@ export const customerAddCommentSchema = {
     properties: { id: uuid },
   },
 } as const;
+
+// ── Operator Users ─────────────────────────────────────────────────────
+
+const userRole = {
+  type: "string",
+  enum: ["admin", "operator", "read_only"],
+} as const;
+
+export const createUserSchema = {
+  body: {
+    type: "object",
+    required: ["email", "role"],
+    additionalProperties: false,
+    properties: {
+      email: { type: "string", format: "email" },
+      password: { type: "string", minLength: 12 },
+      display_name: { type: "string", maxLength: 200 },
+      role: userRole,
+    },
+  },
+} as const;
+
+export const patchUserSchema = {
+  body: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      email: { type: "string", format: "email" },
+      display_name: { oneOf: [{ type: "string", maxLength: 200 }, { type: "null" }] },
+      role: userRole,
+    },
+  },
+  params: { type: "object", required: ["id"], properties: { id: uuid } },
+} as const;
+
+// ── Org Settings ──────────────────────────────────────────────────────
+
+// Validate IANA tz format: Region/City or Region/Area/City, no whitespace.
+const ianaTimezone = {
+  type: "string",
+  pattern: "^[A-Za-z_]+(/[A-Za-z0-9_+-]+){1,2}$",
+} as const;
+
+// ISO 4217 currency: exactly 3 uppercase letters.
+const currencyCode = {
+  type: "string",
+  pattern: "^[A-Z]{3}$",
+} as const;
+
+// HH:MM time value.
+const hhmm = { type: "string", pattern: "^([01]\\d|2[0-3]):[0-5]\\d$" } as const;
+
+const businessHoursDay = {
+  oneOf: [
+    { type: "array", items: hhmm, minItems: 2, maxItems: 2 },
+    { type: "null" },
+  ],
+} as const;
+
+export const patchSettingsSchema = {
+  body: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      org_name:             { type: "string", minLength: 1, maxLength: 200 },
+      bills_from_name:      { oneOf: [{ type: "string", maxLength: 200 }, { type: "null" }] },
+      bills_from_email:     { oneOf: [{ type: "string", format: "email" }, { type: "null" }] },
+      bills_from_phone:     { oneOf: [{ type: "string", maxLength: 50 }, { type: "null" }] },
+      support_email:        { oneOf: [{ type: "string", format: "email" }, { type: "null" }] },
+      support_phone:        { oneOf: [{ type: "string", maxLength: 50 }, { type: "null" }] },
+      mailing_address:      { oneOf: [{ type: "string", maxLength: 500 }, { type: "null" }] },
+      default_ticket_queue: { oneOf: [{ type: "string", maxLength: 50 }, { type: "null" }] },
+      business_hours: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          mon: businessHoursDay,
+          tue: businessHoursDay,
+          wed: businessHoursDay,
+          thu: businessHoursDay,
+          fri: businessHoursDay,
+          sat: businessHoursDay,
+          sun: businessHoursDay,
+        },
+      },
+      time_zone:            ianaTimezone,
+      currency:             currencyCode,
+      invoice_terms_days:   { type: "integer", minimum: 0, maximum: 365 },
+      invoice_footer_text:  { oneOf: [{ type: "string", maxLength: 2000 }, { type: "null" }] },
+    },
+  },
+} as const;
+
+// ── Reports ───────────────────────────────────────────────────────────
+
+const dateParam = { type: "string", format: "date" } as const;
+
+export const MAX_REPORT_YEARS = 5;
+
+export const reportMonthlyPnlQuerySchema = {
+  querystring: {
+    type: "object",
+    required: ["year", "month"],
+    additionalProperties: false,
+    properties: {
+      year: { type: "integer", minimum: 2000, maximum: 2100 },
+      month: { type: "integer", minimum: 1, maximum: 12 },
+    },
+  },
+} as const;
+
+export const reportArAgingQuerySchema = {
+  querystring: {
+    type: "object",
+    required: ["as_of"],
+    additionalProperties: false,
+    properties: {
+      as_of: dateParam,
+    },
+  },
+} as const;
+
+export const reportDateWindowQuerySchema = {
+  querystring: {
+    type: "object",
+    required: ["from", "to"],
+    additionalProperties: false,
+    properties: {
+      from: dateParam,
+      to: dateParam,
+    },
+  },
+} as const;
