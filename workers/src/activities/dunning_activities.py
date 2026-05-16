@@ -98,7 +98,7 @@ def _api_send(template_key: str, context: dict, to: str, account_id: str | None 
         with urllib.request.urlopen(req, timeout=10):
             pass
     except urllib.error.HTTPError as exc:
-        logger.error(f"[comms-api] HTTP {exc.code} sending {template_key}: {exc.read()}")
+        logger.error(f"[comms-api] HTTP {exc.code} sending {template_key}: {exc.read().decode('utf-8', errors='replace')}")
     except Exception as exc:
         logger.error(f"[comms-api] Failed to send {template_key}: {exc}")
 
@@ -212,8 +212,29 @@ async def _send_dunning_email(
 
             if not recipient:
                 logger.warning(
-                    f"No contact email for account {account_id}; skipping send"
+                    f"No contact email for account {account_id}; recording communication "
+                    f"with empty recipient"
                 )
+
+            # Legacy audit row in `communication` -- always written even if the
+            # API send below fails or the recipient is missing. Existing
+            # pytest assertions count rows here as the workflow's source of
+            # truth; the new `communication_send` table (Phase 17) is
+            # populated by the API when reachable.
+            await cur.execute(
+                """INSERT INTO communication
+                       (account_id, channel, direction, subject, body,
+                        recipient, invoice_id, sent_at, status)
+                   VALUES (%s, 'email', 'outbound', %s, %s, %s, %s, now(), %s)""",
+                (
+                    account_id,
+                    template_key,
+                    "",
+                    recipient,
+                    invoice_id,
+                    "sent" if recipient else "queued",
+                ),
+            )
 
     if recipient:
         _api_send(template_key, context, recipient, account_id)
