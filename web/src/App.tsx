@@ -37,10 +37,9 @@ import { SystemAuditLog } from "./routes/SystemAuditLog";
 import { IncidentsList } from "./routes/IncidentsList";
 import { IncidentDetail } from "./routes/IncidentDetail";
 import { NewIncident } from "./routes/NewIncident";
-import { UsersList } from "./routes/UsersList";
-import { UserNew } from "./routes/UserNew";
-import { UserDetail } from "./routes/UserDetail";
 import { Settings } from "./routes/Settings";
+import { Reports } from "./routes/Reports";
+import { ReportDetail } from "./routes/ReportDetail";
 import { CustomerAuthProvider } from "./customer/auth/CustomerAuthContext";
 import { CustomerRequireAuth } from "./customer/auth/CustomerRequireAuth";
 import { CustomerLayout } from "./customer/CustomerLayout";
@@ -93,10 +92,9 @@ export function App() {
         <Route path="inventory/items/:category/:id" element={<ItemDetail />} />
         <Route path="inventory/transactions" element={<Transactions />} />
         <Route path="inventory/audit" element={<AuditLog />} />
-        <Route path="users" element={<UsersList />} />
-        <Route path="users/new" element={<UserNew />} />
-        <Route path="users/:id" element={<UserDetail />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="reports" element={<Reports />} />
+        <Route path="reports/:name" element={<ReportDetail />} />
         <Route path="catalog" element={<CatalogLayout />}>
           <Route index element={<Navigate to="/catalog/products" replace />} />
           <Route path="products" element={<Products />} />

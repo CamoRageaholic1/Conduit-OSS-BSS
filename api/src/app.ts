@@ -41,7 +41,6 @@ import { incidentRoutes } from "./routes/incidents.js";
 import { customerAuthRoutes } from "./routes/customer-auth.js";
 import { customerPortalRoutes } from "./routes/customer-portal.js";
 import { customerUserRoutes } from "./routes/customer-users.js";
-import { userRoutes } from "./routes/users.js";
 import { settingsRoutes } from "./routes/settings.js";
 import { reportRoutes } from "./routes/reports.js";
 
@@ -103,7 +102,6 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(customerAuthRoutes, { prefix: "/api/v1" });
   await app.register(customerPortalRoutes, { prefix: "/api/v1" });
   await app.register(customerUserRoutes, { prefix: "/api/v1" });
-  await app.register(userRoutes, { prefix: "/api/v1" });
   await app.register(settingsRoutes, { prefix: "/api/v1" });
   await app.register(reportRoutes, { prefix: "/api/v1" });
 
