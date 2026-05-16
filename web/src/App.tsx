@@ -40,6 +40,9 @@ import { NewIncident } from "./routes/NewIncident";
 import { Settings } from "./routes/Settings";
 import { Reports } from "./routes/Reports";
 import { ReportDetail } from "./routes/ReportDetail";
+import { CoverageAreas } from "./routes/CoverageAreas";
+import { CoverageAreaDetail } from "./routes/CoverageAreaDetail";
+import { NewCoverageArea } from "./routes/NewCoverageArea";
 import { CustomerAuthProvider } from "./customer/auth/CustomerAuthContext";
 import { CustomerRequireAuth } from "./customer/auth/CustomerRequireAuth";
 import { CustomerLayout } from "./customer/CustomerLayout";
@@ -95,6 +98,9 @@ export function App() {
         <Route path="settings" element={<Settings />} />
         <Route path="reports" element={<Reports />} />
         <Route path="reports/:name" element={<ReportDetail />} />
+        <Route path="coverage-areas" element={<CoverageAreas />} />
+        <Route path="coverage-areas/new" element={<NewCoverageArea />} />
+        <Route path="coverage-areas/:id" element={<CoverageAreaDetail />} />
         <Route path="catalog" element={<CatalogLayout />}>
           <Route index element={<Navigate to="/catalog/products" replace />} />
           <Route path="products" element={<Products />} />

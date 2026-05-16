@@ -742,3 +742,56 @@ export interface ReportResult<R = Record<string, unknown>> {
   rows: R[];
   summary?: Record<string, unknown>;
 }
+
+// ── Coverage Areas ────────────────────────────────────────────────────
+
+export interface GeoJsonPolygon {
+  type: "Polygon";
+  coordinates: number[][][];
+}
+
+export interface CoverageArea {
+  id: string;
+  name: string;
+  slug: string;
+  is_active: boolean;
+  notes: string | null;
+  product_count: number;
+  area_sqm: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CoverageAreaProduct {
+  id: string;
+  name: string;
+  price_cents: number;
+  billing_period: BillingPeriod;
+  override_price_cents: number | null;
+}
+
+export interface CoverageAreaDetail extends CoverageArea {
+  products: CoverageAreaProduct[];
+}
+
+export interface CoverageAreaCreateInput {
+  name: string;
+  slug: string;
+  polygon: GeoJsonPolygon;
+  notes?: string;
+  is_active?: boolean;
+}
+
+export interface CoverageAreaPatchInput {
+  name?: string;
+  slug?: string;
+  is_active?: boolean;
+  notes?: string | null;
+  polygon?: GeoJsonPolygon;
+}
+
+export interface CoverageCheckResponse {
+  in_coverage: boolean;
+  area_ids: string[];
+  available_product_ids: string[];
+}
