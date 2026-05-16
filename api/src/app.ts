@@ -44,6 +44,7 @@ import { customerUserRoutes } from "./routes/customer-users.js";
 import { settingsRoutes } from "./routes/settings.js";
 import { reportRoutes } from "./routes/reports.js";
 import { coverageAreaRoutes } from "./routes/coverage-areas.js";
+import { userRoutes } from "./routes/users.js";
 
 export interface BuildAppOptions {
   db: Pool;
@@ -106,6 +107,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(settingsRoutes, { prefix: "/api/v1" });
   await app.register(reportRoutes, { prefix: "/api/v1" });
   await app.register(coverageAreaRoutes, { prefix: "/api/v1" });
+  await app.register(userRoutes, { prefix: "/api/v1" });
 
   return app;
 }

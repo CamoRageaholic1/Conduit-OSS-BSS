@@ -27,7 +27,7 @@ export function Layout() {
           <NavLink to="/reports" className="app-nav-link">Reports</NavLink>
           <span className="app-nav-link app-nav-link-pending">Network Map</span>
           <span className="app-nav-link app-nav-link-pending">Knowledge Base</span>
-          <span className="app-nav-link app-nav-link-pending">Users</span>
+          <NavLink to="/users" className="app-nav-link">Users</NavLink>
           <NavLink to="/workflows/provisioning" className="app-nav-link">Workflows</NavLink>
           <NavLink to="/audit" className="app-nav-link">Audit Log</NavLink>
           <span className="app-nav-link app-nav-link-pending">Integrations</span>
