@@ -1,0 +1,146 @@
+version: "3.8"
+
+# Conduit BSS — Local Development Stack
+# Usage: docker compose up -d
+#
+# Services:
+#   - db:            Postgres 16 + PostGIS (conduit + temporal databases)
+#   - temporal:      Temporal server (auto-setup mode)
+#   - temporal-ui:   Temporal web UI (localhost:8080)
+#   - api:           Conduit BSS API (Fastify/TypeScript)
+#   - worker:        Conduit Temporal workers (Python)
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    container_name: conduit-db
+    environment:
+      POSTGRES_DB: conduit
+      POSTGRES_USER: conduit
+      POSTGRES_PASSWORD: conduit_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d/00-init:ro
+      - ./db/migrations:/docker-entrypoint-initdb.d/01-migrations:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U conduit"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  temporal:
+    image: temporalio/auto-setup:1.25.2
+    container_name: temporal
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      - DB=postgres12
+      - DB_PORT=5432
+      - POSTGRES_USER=temporal
+      - POSTGRES_PWD=temporal_dev
+      - POSTGRES_SEEDS=db
+      - DYNAMIC_CONFIG_FILE_PATH=config/dynamicconfig/development-sql.yaml
+    ports:
+      - "7233:7233"
+    volumes:
+      - ./temporal/dynamicconfig:/etc/temporal/config/dynamicconfig:ro
+    healthcheck:
+      test: ["CMD", "tctl", "--address", "temporal:7233", "cluster", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  temporal-ui:
+    image: temporalio/ui:2.31.2
+    container_name: temporal-ui
+    depends_on:
+      temporal:
+        condition: service_healthy
+    environment:
+      - TEMPORAL_ADDRESS=temporal:7233
+      - TEMPORAL_CORS_ORIGINS=http://localhost:3000
+    ports:
+      - "8080:8080"
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: conduit-api
+    depends_on:
+      db:
+        condition: service_healthy
+      temporal:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      PORT: "3000"
+      DATABASE_URL: postgres://conduit:conduit_dev@db:5432/conduit
+      TEMPORAL_ADDRESS: temporal:7233
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./api/src:/app/src:ro
+    command: npm run dev
+
+  worker:
+    build:
+      context: ./workers
+      dockerfile: Dockerfile
+    container_name: conduit-worker
+    depends_on:
+      db:
+        condition: service_healthy
+      temporal:
+        condition: service_healthy
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      DATABASE_URL: postgres://conduit:conduit_dev@db:5432/conduit
+      TASK_QUEUE: conduit-main
+    volumes:
+      - ./workers/src:/app/src:ro
+    command: python -m src.worker
+
+  mongo:
+    image: mongo:8
+    container_name: conduit-mongo
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  inventory-api:
+    build:
+      context: ./inventory/backend
+      dockerfile: Dockerfile
+    container_name: conduit-inventory-api
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      PORT: "5001"
+      MONGODB_URI: mongodb://mongo:27017/conduit_inventory
+      JWT_SECRET: ${JWT_SECRET:-dev_secret_min_32_chars_change_in_prod}
+      ALLOWED_ORIGINS: http://localhost:5173
+    ports:
+      - "127.0.0.1:5001:5001"
+    volumes:
+      - ./inventory/backend:/app:ro
+    command: npm run dev
+
+volumes:
+  db-data:
+  mongo-data:
