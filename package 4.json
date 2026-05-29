@@ -1,0 +1,25 @@
+{
+  "name": "conduit",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Conduit OSS/BSS — Custom Business Support System for ISP operations",
+  "workspaces": [
+    "api",
+    "web"
+  ],
+  "scripts": {
+    "dev": "docker compose up -d",
+    "dev:api": "npm run dev --workspace=api",
+    "dev:web": "npm run dev --workspace=web",
+    "build": "npm run build --workspaces",
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "db:migrate": "docker exec -i conduit-db psql -U conduit -d conduit < db/migrations/001_billing_spine.sql",
+    "db:reset": "docker compose down -v && docker compose up -d db && sleep 3 && npm run db:migrate",
+    "temporal:ui": "open http://localhost:8080",
+    "workflow:hello": "temporal workflow start --address localhost:7233 --task-queue conduit-main --type HelloConduitWorkflow --input '\"Dave\"'"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
