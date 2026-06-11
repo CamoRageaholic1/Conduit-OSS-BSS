@@ -54,7 +54,7 @@ jobs:
 
       - name: Apply pending DB migrations
         env:
-          PGPASSWORD: conduit
+          PGPASSWORD: ${{ secrets.PGPASSWORD }}
         run: |
           for m in /root/Conduit-OSS-BSS/db/migrations/*.sql; do
             echo "==> $m"
