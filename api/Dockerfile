@@ -9,7 +9,7 @@
 #                conduit-api
 
 # ── Stage 1: deps + build ────────────────────────────────────────────
-FROM node:22-slim AS builder
+FROM node:26-slim AS builder
 
 WORKDIR /repo
 
@@ -32,7 +32,7 @@ COPY api/src api/src
 RUN npm run build --workspace=api
 
 # ── Stage 2: prod runtime ────────────────────────────────────────────
-FROM node:22-slim AS runtime
+FROM node:26-slim AS runtime
 
 # Drop privileges. node:22-slim ships with a non-root 'node' user.
 USER node
