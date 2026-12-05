@@ -4,11 +4,11 @@
 version: 2
 updates:
   - package-ecosystem: npm
+    # One entry for the workspace root: api, web and inventory/backend share
+    # the root package-lock.json, so per-workspace entries produce PRs that
+    # change a package.json without updating the lockfile and fail `npm ci`.
     directories:
       - "/"
-      - "/api"
-      - "/inventory/backend"
-      - "/web"
     schedule:
       interval: daily
     groups:
