@@ -31,7 +31,7 @@ services:
       retries: 10
 
   temporal:
-    image: temporalio/auto-setup:1.25.2
+    image: temporalio/auto-setup:1.29.3
     container_name: temporal
     depends_on:
       db:
@@ -55,7 +55,7 @@ services:
       start_period: 30s
 
   temporal-ui:
-    image: temporalio/ui:2.31.2
+    image: temporalio/ui:2.58.1
     container_name: temporal-ui
     depends_on:
       temporal:
