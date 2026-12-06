@@ -9,7 +9,7 @@
  * JWT tokens must be issued by the Conduit main API (same JWT_SECRET).
  */
 
-require("dotenv").config();
+require("dotenv").config({ quiet: true });
 
 const express       = require("express");
 const cors          = require("cors");

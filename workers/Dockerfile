@@ -7,7 +7,7 @@
 # Run with:    docker run --rm -e DATABASE_URL=... -e TEMPORAL_ADDRESS=... \
 #                -e STRIPE_SECRET_KEY=... conduit-worker
 
-FROM python:3.12-slim
+FROM python:3.15-slim
 
 # Run as non-root.
 RUN useradd --create-home --shell /bin/bash conduit
