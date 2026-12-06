@@ -85,4 +85,4 @@ conduit/
 
 ## License
 
-Private — internal use only.
+Proprietary. All rights reserved. See [LICENSE](LICENSE).
