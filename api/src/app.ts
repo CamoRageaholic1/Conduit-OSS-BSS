@@ -65,6 +65,19 @@ export interface BuildAppOptions {
   logger?: boolean | Record<string, unknown>;
 }
 
+/** Route pattern prefix of the customer portal API (login, me, bills, tickets). */
+const CUSTOMER_ROUTE_PREFIX = "/api/v1/customer/";
+
+/**
+ * True when the matched route is a customer-portal route. Reads the route
+ * pattern Fastify matched, not the raw URL, so a query string or an encoded
+ * path segment cannot change the answer.
+ */
+function isCustomerRoute(request: FastifyRequest): boolean {
+  const pattern = request.routeOptions?.url ?? "";
+  return pattern.startsWith(CUSTOMER_ROUTE_PREFIX);
+}
+
 export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
     logger: opts.logger ?? {
@@ -83,6 +96,15 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
         await request.jwtVerify();
       } catch {
         return reply.unauthorized("Missing or invalid token");
+      }
+      // Customer-portal tokens are signed with the same secret as staff
+      // tokens, and many staff read routes are guarded by `authenticate`
+      // alone. Confine a customer token to the portal routes here, in the
+      // one hook every guarded route runs, so a staff route cannot be
+      // reached with one whether or not it also names a role guard.
+      const role = (request.user as { role?: string } | undefined)?.role;
+      if (role === "customer" && !isCustomerRoute(request)) {
+        return reply.forbidden("Customer tokens are limited to the customer portal");
       }
     },
   );
