@@ -26,7 +26,24 @@ function inlineToHtml(text: string): string {
     // Inline code
     .replace(/`([^`]+)`/g, "<code>$1</code>")
     // Links
-    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label: string, href: string) =>
+      isSafeHref(href)
+        ? `<a href="${href.trim()}" target="_blank" rel="noopener noreferrer">${label}</a>`
+        : label,
+    );
+}
+
+/**
+ * A link target an article may carry: http(s), mailto, tel, or a path or
+ * anchor on this site. Anything else (javascript:, data:, vbscript:, a
+ * scheme hidden behind whitespace or control characters) is dropped and
+ * only the label is kept, because the HTML this returns is injected as-is.
+ */
+export function isSafeHref(href: string): boolean {
+  const h = href.replace(/[\u0000-\u0020]/g, "");
+  if (/^(https?:\/\/|mailto:|tel:)/i.test(h)) return true;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(h)) return false;
+  return /^[/#.?]/.test(h) || /^[\w-]/.test(h);
 }
 
 export function renderMarkdown(raw: string): string {
