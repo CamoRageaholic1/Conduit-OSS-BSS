@@ -1,6 +1,8 @@
 {
   "name": "@conduit/inventory-api",
   "version": "1.0.0",
+  "private": true,
+  "license": "UNLICENSED",
   "description": "Conduit Inventory — Express+Mongo API",
   "main": "server.js",
   "scripts": {

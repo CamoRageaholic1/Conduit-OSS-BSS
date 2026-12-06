@@ -2,6 +2,7 @@
   "name": "conduit",
   "version": "0.1.0",
   "private": true,
+  "license": "UNLICENSED",
   "description": "Conduit OSS/BSS — Custom Business Support System for ISP operations",
   "workspaces": [
     "api",
