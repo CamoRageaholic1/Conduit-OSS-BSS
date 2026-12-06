@@ -81,6 +81,8 @@ services:
       PORT: "3000"
       DATABASE_URL: postgres://conduit:conduit_dev@db:5432/conduit
       TEMPORAL_ADDRESS: temporal:7233
+      # Development default so the stack starts; set a real one in .env.
+      JWT_SECRET: ${JWT_SECRET:-dev_secret_min_32_chars_change_in_prod}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
     ports:
