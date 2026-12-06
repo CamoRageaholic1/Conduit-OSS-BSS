@@ -99,6 +99,23 @@ describe("customer token scope", () => {
     expect(reached).toEqual([]);
   });
 
+  it("every route outside the public list answers 401 without a token", async () => {
+    const routes = listRoutes(ctx.app.printRoutes({ commonPrefix: false }));
+    const guarded = routes.filter((r) => !PUBLIC.has(`${r.method} ${r.pattern}`));
+    expect(guarded.length).toBeGreaterThan(150);
+
+    const open: string[] = [];
+    for (const r of guarded) {
+      const res = await ctx.app.inject({
+        method: r.method as "GET",
+        url: r.pattern.replace(/:[A-Za-z_]+/g, UUID),
+        payload: r.method === "GET" || r.method === "DELETE" ? undefined : {},
+      });
+      if (res.statusCode !== 401) open.push(`${res.statusCode} ${r.method} ${r.pattern}`);
+    }
+    expect(open).toEqual([]);
+  });
+
   it("a customer token still works on the portal routes", async () => {
     const token = await customerToken();
     for (const url of ["/api/v1/customer/me", "/api/v1/customer/account", "/api/v1/customer/invoices", "/api/v1/customer/tickets"]) {
