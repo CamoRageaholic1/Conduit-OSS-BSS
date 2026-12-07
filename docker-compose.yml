@@ -110,7 +110,7 @@ services:
     command: python -m src.worker
 
   mongo:
-    image: mongo:8
+    image: mongo:9
     container_name: conduit-mongo
     ports:
       - "127.0.0.1:27017:27017"
