@@ -55,7 +55,7 @@ services:
       start_period: 30s
 
   temporal-ui:
-    image: temporalio/ui:2.58.1
+    image: temporalio/ui:2.59.0
     container_name: temporal-ui
     depends_on:
       temporal:
