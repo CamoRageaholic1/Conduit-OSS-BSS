@@ -1,6 +1,6 @@
 # Conduit BSS — Python Worker Dependencies
 temporalio>=1.37.0,<2.0.0
-psycopg[binary]>=3.3.9,<4.0.0
+psycopg[binary]>=3.3.10,<4.0.0
 python-dotenv>=1.2.4
 pydantic>=2.14.4,<3.0.0
 httpx>=0.29.0,<1.0.0
